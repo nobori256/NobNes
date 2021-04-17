@@ -156,10 +156,10 @@ using System.Threading;
 public class NesAPU
 {
     // 再生周波数 Unity5.5以降からAndroidは48kから変更できず
-    //static public float           PCM_PLAY_OUTRATE = 22050;
+    static public float           PCM_PLAY_OUTRATE = 22050;
     //static public float           PCM_PLAY_OUTRATE = 24000;
     //static public	float			PCM_PLAY_OUTRATE = 44100;
-    static public	float			PCM_PLAY_OUTRATE = 48000;
+    //static public	float			PCM_PLAY_OUTRATE = 48000;
 
     // 1フレームのサンプル数 
     static public	float			SAMPLE_PER_FRAME = PCM_PLAY_OUTRATE / 60.0f;

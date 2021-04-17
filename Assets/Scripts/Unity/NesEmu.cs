@@ -374,7 +374,6 @@ public class NesEmu : MonoBehaviour
     //================================================
     void OnAudioFilterRead( float[] data , int channels )
 	{
-  //      Debug.Log("size:"+data.Length);
         if (m_NesMain == null) return;
         if (m_NesMain.m_APU == null) return;
         if (m_NesMain.m_APU.m_RegData[1] == null) return;
@@ -382,40 +381,17 @@ public class NesEmu : MonoBehaviour
 		// 処理速度に併せて進ませるサイクルを決定する(最短は1スキャンラインのサイクルである113) 
 		float timeCycles = NesAPU.CYCLES_PER_SAMPLE * m_NesMain.m_APU.m_RegData[ 1 ].m_TimeScale;
 
-//byte[] aaa = new byte[data.Length/2];
-
 		var regData = m_NesMain.m_APU.m_RegData[ 1 ];
+
 		if (m_NesMain.m_Mapper == null)
 			return;
+
         // 波形合成 
-        //		for( int sampleNo=0 ; sampleNo<data.Length ; sampleNo+=2 )
-        //		{
-        //			var exSound = m_NesMain.m_Mapper.SoundFunc( regData.m_EventCycles );
-
-        //			regData.GetEventQue( regData.m_EventCycles );
-        //			regData.OtherCounterFunc( NesAPU.CYCLES_PER_SAMPLE );
-
-        //			float sample0 = regData.RenderWaveSQUARE( 0 );		// 矩形波1 
-        //			float sample1 = regData.RenderWaveSQUARE( 1 );		// 矩形波2 
-        //			float sample2 = regData.RenderWaveTRIANGRE();		// 三角波 
-        //			float sample3 = regData.RenderWaveNOISE() / 4.5f;	// ノイズ 
-        //			float sample4 = regData.RenderDPCM() * 4.5f;		// DPCM 
-        //			var param = ( ( sample0 + sample1 + sample2 + sample3 + sample4 ) + exSound ) / 2 - 1.0f;
-        ////			var param = ( ( sample0 + sample1 + sample2 + sample3 + sample4 ) / 4 + exSound ) / 2;
-        ////			var param = sample0;
-
-        ////			if( param > 1.0f )param = 1.0f;
-        //			data[ sampleNo + 0 ] = param;
-        //			data[ sampleNo + 1 ] = param;
-
-        //var str = "";
- //       Byte[] log = new Byte[data.Length];
         for (int sampleNo = 0; sampleNo < data.Length; sampleNo++)
         {
-            var exSound = m_NesMain.m_Mapper.SoundFunc(regData.m_EventCycles)/4.0f;
+            var exSound = m_NesMain.m_Mapper.SoundFunc(regData.m_EventCycles);
 
             regData.GetEventQue(regData.m_EventCycles);
-            //regData.OtherCounterFunc(NesAPU.CYCLES_PER_SAMPLE);
             regData.OtherCounterFunc(timeCycles);
 
             float sample0 = regData.RenderWaveSQUARE(0);        // 矩形波1 
@@ -424,35 +400,10 @@ public class NesEmu : MonoBehaviour
             float sample3 = regData.RenderWaveNOISE() / 4.5f;   // ノイズ 
             float sample4 = regData.RenderDPCM() * 4.5f;        // DPCM 
 
-            //float sample0 = regData.RenderWaveSQUARE(0) / 4.0f;        // 矩形波1 
-            //float sample1 = regData.RenderWaveSQUARE(1) / 4.0f;        // 矩形波2 
-            //float sample2 = regData.RenderWaveTRIANGRE() / 4.0f;       // 三角波 
-            //float sample3 = regData.RenderWaveNOISE() / 8.0f;   // ノイズ 
-            //float sample4 = regData.RenderDPCM();        // DPCM 
-            //                                             //          log[sampleNo] = (byte)(sample4 * 256 - 128);
-
-            //var param = ((sample0 + sample1 + sample2 + sample3 + sample4) / 5.0f + exSound) * 2.0f - 1.0f;
-            var param = (sample0 + sample1 + sample2 + sample3 + sample4 + exSound) / 5.0f;
+			var param = ( ( sample0 + sample1 + sample2 + sample3 + sample4 ) / 4 + exSound ) / 2;
             data[sampleNo] = param;
-            Debug.Log(param);
             m_NesMain.m_APU.m_RegData[ 1 ].m_EventCycles += timeCycles;
-
-            //aaa[ sampleNo / 2 ] = (byte)(param * 16);
 		}
-        //LogSave(log, "mitokomon_dpcm");
-        //Debug.Log(str);
-        /*string str = "";
-var old = 99;
-for( int sampleNo=0 ; sampleNo<data.Length/2 ; sampleNo+=1 )
-{
-	if( old != aaa[ sampleNo ] )
-	{	
-		str += "0x" + aaa[ sampleNo ].ToString( "X2" ) + ",";
-		old = aaa[ sampleNo ];
-	}
-}
-Debug.Log(str);
-*/
     }
 
 
