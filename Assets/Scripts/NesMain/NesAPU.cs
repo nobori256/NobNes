@@ -31,6 +31,7 @@
 //		特にサン電子後期の「ギミック」「バットマン」等は、プログラムの驚異的な技術と素晴らしいサウンドを堪能することができます。
 //
 //	・カウンタ
+//		https://wiki.nesdev.com/w/index.php/APU_Frame_Counter
 //		ハード的に音量や音階を変化させるためのタイミングを図るカウンタです。
 //		240Hzが基準となっており、$4017のフレームレート切り替えレジスタ設定と、240Hz毎のステップ数によって、どのカウンタが減算されるかが変わります。
 //		このカウンタはファミコンサウンドエミュの肝ではあるのですが、どのサイトも非常に難解であり理解するのに苦労します。
@@ -877,7 +878,8 @@ public class NesAPU
 					m_Counter = -1;
 				break;
 
-				// フレームカウンタ更新 
+				// フレームカウンタ更新
+				// これは実際のNESにはないコードです
 				case 0x00FE:
 					CounterFunc();
 				break;
@@ -1116,12 +1118,12 @@ public class NesAPU
                         LinearCounterFunc();
                         break;
                     case 0x0003:
+                        break;
+                    case 0x0004:
                         KeyOffCounterFunc();
                         EnvelopeCounterFunc();
                         LinearCounterFunc();
                         SweepCounterFunc();
-                        break;
-                    case 0x0004:
                         break;
                 }
             }
@@ -1635,6 +1637,7 @@ public class NesAPU
     // フレームカウンタは$4017の設定値に関わらず、1フレームに4回発生します
     public void Update( int Cycles )
 	{
+		// ( 29859.404859404859404859404859393 ) / 4 
 		int counter = (int)( Cycles / ( NesCPU.CPU_CLOCK_PER_FRAME / 4 ) );
 		{
 			if( counter != m_RegData[ 0 ].m_Counter )
