@@ -397,15 +397,14 @@ public class NesEmu : MonoBehaviour
             float sample0 = regData.RenderWaveSQUARE(0);        // 矩形波1 
             float sample1 = regData.RenderWaveSQUARE(1);        // 矩形波2 
             float sample2 = regData.RenderWaveTRIANGRE();       // 三角波 
-            float sample3 = regData.RenderWaveNOISE() / 4.5f;   // ノイズ 
-            float sample4 = regData.RenderDPCM() * 4.5f;        // DPCM 
+            float sample3 = regData.RenderWaveNOISE();   // ノイズ 
+            float sample4 = regData.RenderDPCM();        // DPCM 
 
-			var param = ( ( sample0 + sample1 + sample2 + sample3 + sample4 ) / 4 + exSound ) / 2;
+			var param = ((sample0 + sample1 + sample2 + sample3 + sample4 )/ 5.0f + exSound)/2.0f;
             data[sampleNo] = param;
             m_NesMain.m_APU.m_RegData[ 1 ].m_EventCycles += timeCycles;
 		}
     }
-
 
 
 	//================================================

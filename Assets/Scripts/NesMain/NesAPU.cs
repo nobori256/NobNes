@@ -748,7 +748,7 @@ public class NesAPU
 				// X：未使用
 				//==========================================================================
 				case 0x0011:			// $4011 DPCM制御レジスタ2 
-					m_ChannelData[ channelNum ].DPCMRegVolume = (byte)( m_Reg40XX[ 0x11 ] & 0x7F );
+					m_ChannelData[ channelNum ].DPCMRegVolume = (byte)( m_Reg40XX[ 0x11 ] & 0x3F );
 					m_ChannelData[ channelNum ].DPCMVolume = m_ChannelData[ channelNum ].DPCMRegVolume;
 				break;
 
@@ -1231,8 +1231,8 @@ public class NesAPU
 					vol += ( ( m_ChannelData[ (int)WaveType.DPCM ].DPCMSample & m_ChannelData[ (int)WaveType.DPCM ].DPCMReadBit ) == 0 )? 1: -1;
 					if( vol < 0 )
 						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = 0x00;
-					else if( vol >= 0x80 )
-						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = 0x7F;
+					else if( vol >= 0x40 )
+						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = 0x3F;
 					else
 						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = (byte)vol;
 
@@ -1570,7 +1570,7 @@ public class NesAPU
 			ChannelData channelData = m_ChannelData[ (int)WaveType.NOISE ];
 			if( channelData.KeyOn )
 			{
-				float			sample = 0;
+				float			sample = -0.5f;
 				if( ( channelData.Freq >= channelData.RangeMin ) && ( channelData.Freq <= channelData.RangeMax ) )
 				{
 					if( !channelData.EnvelopeEnable )
@@ -1578,7 +1578,7 @@ public class NesAPU
 					else
 						sample = ( 1 - ( channelData.Ch4ShiftReg & 0x01 ) ) * ( channelData.EnvelopeVolume / 15.0f );
 				}
-                return ( sample );
+                return ( sample / 2.0f );
 			}
 			return 0;
 		}
@@ -1591,7 +1591,7 @@ public class NesAPU
 		//================================================
 		public float RenderDPCM()
 		{
-            return (float)(m_ChannelData[(int)WaveType.DPCM].DPCMVolume) / 128.0f;
+            return (float)(m_ChannelData[(int)WaveType.DPCM].DPCMVolume) / 64.0f * 2.0f;
         }
     }
 
