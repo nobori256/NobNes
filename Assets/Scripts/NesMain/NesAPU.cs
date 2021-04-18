@@ -156,10 +156,17 @@ using System.Threading;
 public class NesAPU
 {
     // 再生周波数 Unity5.5以降からAndroidは48kから変更できず
-    static public float           PCM_PLAY_OUTRATE = 22050;
+    //static public float           PCM_PLAY_OUTRATE = 22050;
     //static public float           PCM_PLAY_OUTRATE = 24000;
     //static public	float			PCM_PLAY_OUTRATE = 44100;
-    //static public	float			PCM_PLAY_OUTRATE = 48000;
+
+#if UNITY_EDITOR || (!UNITY_ANDROID && !UNITY_IPHONE)			// Edit→Project Settings→Audio→System Sample Rate = 24000
+    static public	float			PCM_PLAY_OUTRATE = 24000;
+#else
+    static public	float			PCM_PLAY_OUTRATE = 96000;	// TODO:これは本当に謎…Androidの設定か何かあるのか
+#endif
+
+//    static public	float			PCM_PLAY_OUTRATE = 24000;
 
     // 1フレームのサンプル数 
     static public	float			SAMPLE_PER_FRAME = PCM_PLAY_OUTRATE / 60.0f;
@@ -1127,72 +1134,6 @@ public class NesAPU
                         break;
                 }
             }
-            //if( m_CntRate == 4 )
-                        //{
-                        //	if( m_FrameCounter == 0 )
-                        //	{
-                        //		m_FrameCounter += 1;
-                        //		return;
-                        //	}
-
-            //	var cnt = m_FrameCounter % 4;
-            //	m_FrameCounter += 1;
-            //	switch( cnt )
-            //	{
-            //		case 0x0000:
-            //			KeyOffCounterFunc();
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //			SweepCounterFunc();
-            //		break;
-            //		case 0x0001:
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //		break;
-            //		case 0x0002:
-            //			KeyOffCounterFunc();
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //			SweepCounterFunc();
-            //		break;
-            //		case 0x0003:
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //			SweepCounterFunc();
-            //		break;
-            //	}
-            //}
-            //else
-            //{
-            //	var cnt = m_FrameCounter % 5;
-            //	m_FrameCounter += 1;
-
-            //	switch( cnt )
-            //	{
-            //		case 0x0000:
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //		break;
-            //		case 0x0001:
-            //			KeyOffCounterFunc();
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //			SweepCounterFunc();
-            //		break;
-            //		case 0x0002:
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //		break;
-            //		case 0x0003:
-            //			KeyOffCounterFunc();
-            //			EnvelopeCounterFunc();
-            //			LinearCounterFunc();
-            //			SweepCounterFunc();
-            //		break;
-            //		case 0x0004:
-            //		break;
-            //	}
-            //}
         }
 
 

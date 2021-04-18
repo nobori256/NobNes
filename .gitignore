@@ -1,3 +1,5 @@
 *.meta
 Assembly-CSharp.csproj
 NobNes.sln
+*.csproj
+*.apk
