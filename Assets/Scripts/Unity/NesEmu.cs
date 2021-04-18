@@ -211,6 +211,23 @@ public class NesEmu : MonoBehaviour
         if (Input.GetKey("s") || Input.GetButtonDown("Select"))
             m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_SE] = 1;
 #endif
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_ST]==1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_ST] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_U] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_U] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_D] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_D] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_L] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_L] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_R] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_R] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_A] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_A] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_B] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_B] = 1;
+        if (ButtonCtrl.m_PadData[(int)NesCPU.PAD.NES_PAD_SE] == 1)
+            m_NesMain.m_PadData[0, (int)NesCPU.PAD.NES_PAD_SE] = 1;
+
         //Debug.Log(
         //    m_NesMain.m_PadData[0, 0] + "," +
         //    m_NesMain.m_PadData[0, 1] + "," +
