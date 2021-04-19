@@ -3161,10 +3161,10 @@ MonoBehaviour:
   axisOptions: 0
   snapX: 0
   snapY: 0
-  background: {fileID: 0}
-  handle: {fileID: 0}
+  background: {fileID: 1205575213}
+  handle: {fileID: 360701393}
   moveThreshold: 1
-  joystickType: 0
+  joystickType: 2
 --- !u!114 &1621047038
 MonoBehaviour:
   m_ObjectHideFlags: 0
