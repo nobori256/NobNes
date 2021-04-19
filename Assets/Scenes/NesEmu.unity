@@ -3164,7 +3164,7 @@ MonoBehaviour:
   background: {fileID: 1205575213}
   handle: {fileID: 360701393}
   moveThreshold: 1
-  joystickType: 2
+  joystickType: 1
 --- !u!114 &1621047038
 MonoBehaviour:
   m_ObjectHideFlags: 0
