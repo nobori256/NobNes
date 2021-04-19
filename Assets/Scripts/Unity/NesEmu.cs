@@ -413,7 +413,7 @@ public class NesEmu : MonoBehaviour
 
             float sample0 = regData.RenderWaveSQUARE(0);        // 矩形波1 
             float sample1 = regData.RenderWaveSQUARE(1);        // 矩形波2 
-            float sample2 = regData.RenderWaveTRIANGRE();       // 三角波 
+            float sample2 = regData.RenderWaveTRIANGRE()*2;       // 三角波 
             float sample3 = regData.RenderWaveNOISE();   // ノイズ 
             float sample4 = regData.RenderDPCM();        // DPCM 
 

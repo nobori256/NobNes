@@ -160,10 +160,10 @@ public class NesAPU
     //static public float           PCM_PLAY_OUTRATE = 24000;
     //static public	float			PCM_PLAY_OUTRATE = 44100;
 
-#if UNITY_EDITOR || (!UNITY_ANDROID && !UNITY_IPHONE)			// Edit→Project Settings→Audio→System Sample Rate = 24000
-    static public	float			PCM_PLAY_OUTRATE = 24000;
+#if UNITY_ANDROID			// Edit→Project Settings→Audio→System Sample Rate = 24000
+    static public	float			PCM_PLAY_OUTRATE = 48000;
 #else
-    static public	float			PCM_PLAY_OUTRATE = 96000;	// TODO:これは本当に謎…Androidの設定か何かあるのか
+    static public	float			PCM_PLAY_OUTRATE = 48000;	// TODO:これは本当に謎…Androidの設定か何かあるのか
 #endif
 
 //    static public	float			PCM_PLAY_OUTRATE = 24000;

@@ -473,10 +473,9 @@ public class Mapper24 : NesMapper
 
 		float sample0 = RenderWaveSQUARE( 0 );			// 矩形波1 
 		float sample1 = RenderWaveSQUARE( 1 );          // 矩形波2 
-//        float sample2 = RenderWaveSAW() * 2;            // ノコギリ波 
-        float sample2 = RenderWaveSAW();            // ノコギリ波 
+        float sample2 = RenderWaveSAW() * 2;            // ノコギリ波 
 
-        return (sample0 + sample1 + sample2) / 3.0f;
+        return (sample0 + sample1 + sample2)/3;
         //return (sample0 + sample1 + sample2);
     }
 
