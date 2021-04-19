@@ -395,6 +395,7 @@ public class NesCPU
 		m_APU = _apu;
         m_BankOffset[6] = m_NES.m_RomImage.Length - 0x2000;
         m_BankOffset[7] = m_NES.m_RomImage.Length - 0x1000;
+        m_Error = 0;
     }
 
     //================================================
@@ -486,15 +487,14 @@ public class NesCPU
 		STA_C = 0;
 
 		REG_PC = Read16( RESET_VECTOR );
-//		Debug.Log(REG_PC);
-	}
+    }
 
 
 
-	//================================================
-	//	メモリの値を取得 
-	//================================================
-	public byte Read08( ushort addr )
+    //================================================
+    //	メモリの値を取得 
+    //================================================
+    public byte Read08( ushort addr )
 	{
         // プログラムROM 
         // Mapper69 ギミック等では0x6000番地も使用されているようだ

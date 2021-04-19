@@ -54,17 +54,6 @@ public class MainCtrl : MonoBehaviour
 
         PlayerPrefs.SetInt("UnitySelectMonitor", 0);
 
-        // サンプリング・レート(ProjectSettingから行うようになりました) 2020/5/1
-        //AudioSettings.outputSampleRate = (int)NesAPU.PCM_PLAY_OUTRATE;
-
-        // って書いてあったのにAndroidは変更できねぇじゃねぇか…いろいろ試しても変更できず。現状48kのまま　2020/5/3 TODO:
-/*
-        AudioConfiguration audio_config = AudioSettings.GetConfiguration();
-        audio_config.sampleRate = (int)NesAPU.PCM_PLAY_OUTRATE;
-        AudioSettings.Reset(audio_config);
-*/
-        //var text = AudioSettings.outputSampleRate.ToString();
-
         Time.fixedDeltaTime = 1.0f / Application.targetFrameRate;
 
         var rectTransform = m_RootCanvas.GetComponent<RectTransform>();

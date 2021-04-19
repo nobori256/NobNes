@@ -155,25 +155,7 @@ using System.Threading;
 //==========================================================================
 public class NesAPU
 {
-    // 再生周波数 Unity5.5以降からAndroidは48kから変更できず
-    //static public float           PCM_PLAY_OUTRATE = 22050;
-    //static public float           PCM_PLAY_OUTRATE = 24000;
-    //static public	float			PCM_PLAY_OUTRATE = 44100;
-
-#if UNITY_ANDROID			// Edit→Project Settings→Audio→System Sample Rate = 24000
-    static public	float			PCM_PLAY_OUTRATE = 48000;
-#else
-    static public	float			PCM_PLAY_OUTRATE = 48000;	// TODO:これは本当に謎…Androidの設定か何かあるのか
-#endif
-
-//    static public	float			PCM_PLAY_OUTRATE = 24000;
-
-    // 1フレームのサンプル数 
-    static public	float			SAMPLE_PER_FRAME = PCM_PLAY_OUTRATE / 60.0f;
-
-
-	// CPUの1サイクルにおけるサンプル数 
-	static public	float			CYCLES_PER_SAMPLE = NesCPU.CPU_CLOCK_PER_FRAME / SAMPLE_PER_FRAME;
+    static public float SAMPLING_RATE = AudioSettings.outputSampleRate;
 
 	public enum WaveType
 	{
@@ -625,7 +607,7 @@ public class NesAPU
 					// 設定値から逆算した実際の再生周波数を求める 
 					float	freq = ( NesCPU.CPU_CLOCK / ( m_ChannelData[ (int)WaveType.TRIANGLE ].Freq + 1 ) ) / 32;
 					if( m_ChannelData[ (int)WaveType.TRIANGLE ].Freq != 0 )
-						m_ChannelData[ (int)WaveType.TRIANGLE ].PulseSkip = 32.0f / ( PCM_PLAY_OUTRATE / freq );
+						m_ChannelData[ (int)WaveType.TRIANGLE ].PulseSkip = 32.0f / (NesAPU.SAMPLING_RATE / freq );
 					else
 						m_ChannelData[ (int)WaveType.TRIANGLE ].PulseSkip = 0;
 				}
@@ -646,7 +628,7 @@ public class NesAPU
 					// 設定値から逆算した実際の再生周波数を求める 
 					float	freq = ( NesCPU.CPU_CLOCK / ( m_ChannelData[ (int)WaveType.TRIANGLE ].Freq + 1 ) ) / 32;
 					if( m_ChannelData[ (int)WaveType.TRIANGLE ].Freq != 0 )
-						m_ChannelData[ (int)WaveType.TRIANGLE ].PulseSkip = 32.0f / ( PCM_PLAY_OUTRATE / freq );
+						m_ChannelData[ (int)WaveType.TRIANGLE ].PulseSkip = 32.0f / (NesAPU.SAMPLING_RATE / freq );
 					else
 						m_ChannelData[ (int)WaveType.TRIANGLE ].PulseSkip = 0;
 
@@ -990,7 +972,7 @@ public class NesAPU
 
 			// 再生周波数からテーブルのスキップインデックスを求める 
 			if( m_ChannelData[ channelNum ].Freq != 0 )
-				m_ChannelData[ channelNum ].PulseSkip = 64.0f / ( PCM_PLAY_OUTRATE / freq );
+				m_ChannelData[ channelNum ].PulseSkip = 64.0f / (NesAPU.SAMPLING_RATE / freq );
 			else
 				m_ChannelData[ channelNum ].PulseSkip = 0;
 		}
@@ -1024,7 +1006,7 @@ public class NesAPU
 
 			// 再生周波数からテーブルのスキップインデックスを求める 
 			if( m_ChannelData[ channelNum ].Freq != 0 )
-				m_ChannelData[ channelNum ].PulseSkip = 64.0f / ( PCM_PLAY_OUTRATE / freq );
+				m_ChannelData[ channelNum ].PulseSkip = 64.0f / (NesAPU.SAMPLING_RATE / freq );
 			else
 				m_ChannelData[ channelNum ].PulseSkip = 0;
 
@@ -1376,7 +1358,7 @@ public class NesAPU
 
 					// 再生周波数からテーブルのスキップインデックスを求める 
 					if( freq != 0 )
-						channelData.PulseSkip = 64.0f / ( PCM_PLAY_OUTRATE / freq );
+						channelData.PulseSkip = 64.0f / (NesAPU.SAMPLING_RATE / freq );
 					else
 						channelData.PulseSkip = 0;
 //}

@@ -38,7 +38,7 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 705507994}
-  m_IndirectSpecularColor: {r: 0.37311953, g: 0.38074014, b: 0.3587274, a: 1}
+  m_IndirectSpecularColor: {r: 0.37311992, g: 0.38074034, b: 0.35872713, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -606,7 +606,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 297052177}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af5a9f23a8f747147a7975765ae39189, type: 3}
+  m_Script: {fileID: 11500000, guid: e92f9282ed818744f89b7887a036ba0d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &317154949
@@ -797,7 +797,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 317154949}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af5a9f23a8f747147a7975765ae39189, type: 3}
+  m_Script: {fileID: 11500000, guid: e92f9282ed818744f89b7887a036ba0d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &333578031
@@ -1038,7 +1038,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 442319536}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a98ba071af3896e4b84f3361a471abe6, type: 3}
+  m_Script: {fileID: 11500000, guid: 18cf4f46136bbd647848ef1ff41417d3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   joystick: {fileID: 1621047037}
@@ -1234,7 +1234,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 451325207}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af5a9f23a8f747147a7975765ae39189, type: 3}
+  m_Script: {fileID: 11500000, guid: e92f9282ed818744f89b7887a036ba0d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &477262090
@@ -1922,7 +1922,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 774040846}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af5a9f23a8f747147a7975765ae39189, type: 3}
+  m_Script: {fileID: 11500000, guid: e92f9282ed818744f89b7887a036ba0d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &882687453
@@ -3836,7 +3836,6 @@ GameObject:
   - component: {fileID: 2029821249}
   - component: {fileID: 2029821248}
   - component: {fileID: 2029821247}
-  - component: {fileID: 2029821250}
   m_Layer: 5
   m_Name: FileSelectButton
   m_TagString: Untagged
@@ -3955,18 +3954,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2029821245}
   m_CullTransparentMesh: 0
---- !u!114 &2029821250
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2029821245}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7e64957adbce40d49ade9b4148c75674, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &2082167556
 GameObject:
   m_ObjectHideFlags: 0

@@ -218,7 +218,7 @@ public class Mapper24 : NesMapper
 					freq = NesCPU.CPU_CLOCK / ( 32 * ( m_ChannelData[ channelNum ].Freq + 1 ) );
 
 				// 再生周波数からテーブルのスキップインデックスを求める 
-				m_ChannelData[ channelNum ].PulseSkip = 64.0f / ( NesAPU.PCM_PLAY_OUTRATE / freq );
+				m_ChannelData[ channelNum ].PulseSkip = 64.0f / ( NesAPU.SAMPLING_RATE / freq );
 			}
 			break;
 
@@ -246,7 +246,7 @@ public class Mapper24 : NesMapper
 					freq = NesCPU.CPU_CLOCK / ( 32 * ( m_ChannelData[ channelNum ].Freq + 1 ) );
 
 				// 再生周波数からテーブルのスキップインデックスを求める 
-				m_ChannelData[ channelNum ].PulseSkip = 64.0f / ( NesAPU.PCM_PLAY_OUTRATE / freq );
+				m_ChannelData[ channelNum ].PulseSkip = 64.0f / ( NesAPU.SAMPLING_RATE / freq );
 
 				if( ( m_Reg40XX[ channelNum * 4 + 2 ] & 0x80 ) != 0 )
 					m_ChannelData[ channelNum ].KeyOn = true;

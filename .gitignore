@@ -3,3 +3,6 @@ Assembly-CSharp.csproj
 NobNes.sln
 *.csproj
 *.apk
+*.bak
+.vs/
+obj/

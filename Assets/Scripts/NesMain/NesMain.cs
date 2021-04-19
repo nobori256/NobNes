@@ -38,9 +38,9 @@ public class NesMain
     public  ErrorResult             m_ErrorResult = new ErrorResult();
 	public	NesMapper				m_Mapper = null;
 
-//public GameObject		m_VramObj = null;
+    //public GameObject		m_VramObj = null;
 
-	public bool Start()
+    public bool Start()
 	{
 		// NESフォーマットのファイルヘッダからマッパ番号を取得します 
 		m_MapperNo = (byte)( ( m_RomImage[ 7 ] & 0xF0 ) | ( ( m_RomImage[ 6 ] & 0xF0 ) >> 4 ) );
@@ -99,10 +99,10 @@ public class NesMain
         if (m_Mapper == null)
             return true;
         m_Mapper.Init( this , m_PrgRomBankCount , m_ChrRomBankCount );
-		m_Mapper.BankInit();
+        m_Mapper.BankInit();
 
-		// CPUハードリセット 
-		m_CPU.Reset();
+        // CPUハードリセット 
+        m_CPU.Reset();
         return false;
 	}
 
