@@ -5284,6 +5284,7 @@ NES Tutor 101 (PD).zip
 NESA Audio Player - Little Nemo Sample (Hack).zip
 NESA Audio Player - Times of Lore (Hack).zip
 NEStress (PD).zip
+nestest.zip
 New Ghostbusters 2 (E) [!].zip
 New Ghostbusters 2 (J) [hFFE].zip
 New Ghostbusters 2 (J) [hFFE][b1].zip

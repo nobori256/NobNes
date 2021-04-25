@@ -155,7 +155,7 @@ using System.Threading;
 //==========================================================================
 public class NesAPU
 {
-    static public float SAMPLING_RATE = AudioSettings.outputSampleRate;
+    static public float SAMPLING_RATE = 48000;
 
 	public enum WaveType
 	{
@@ -727,8 +727,8 @@ public class NesAPU
 
 					m_ChannelData[ channelNum ].DPCMLoopEnable = ( ( m_Reg40XX[ 0x10 ] & 0x40 ) == 0 )? false:true;
 					m_ChannelData[ channelNum ].DPCMIrqEnable = ( ( m_Reg40XX[ 0x10 ] & 0x80 ) == 0 )? false:true;
-				}
-				break;
+                }
+                break;
 
 				//==========================================================================
 				// XFFFFFFF DPCM 制御レジスタ（デルタ初期ボリューム）
@@ -737,7 +737,7 @@ public class NesAPU
 				// X：未使用
 				//==========================================================================
 				case 0x0011:			// $4011 DPCM制御レジスタ2 
-					m_ChannelData[ channelNum ].DPCMRegVolume = (byte)( m_Reg40XX[ 0x11 ] & 0x3F );
+					m_ChannelData[ channelNum ].DPCMRegVolume = (byte)( m_Reg40XX[ 0x11 ] & 0x7F );
 					m_ChannelData[ channelNum ].DPCMVolume = m_ChannelData[ channelNum ].DPCMRegVolume;
 				break;
 
@@ -1143,7 +1143,7 @@ public class NesAPU
 				}
 			}
 
-			if( m_ChannelData[ (int)WaveType.DPCM ].KeyOn )
+            if ( m_ChannelData[ (int)WaveType.DPCM ].KeyOn )
 			{
 				m_ChannelData[ (int)WaveType.DPCM ].DeltaCounter -= elapsedCycle;
 				if( m_ChannelData[ (int)WaveType.DPCM ].DeltaCounter < 0 )
@@ -1154,8 +1154,8 @@ public class NesAPU
 					vol += ( ( m_ChannelData[ (int)WaveType.DPCM ].DPCMSample & m_ChannelData[ (int)WaveType.DPCM ].DPCMReadBit ) == 0 )? 1: -1;
 					if( vol < 0 )
 						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = 0x00;
-					else if( vol >= 0x40 )
-						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = 0x3F;
+					else if( vol >= 0x7F )
+						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = 0x7F;
 					else
 						m_ChannelData[ (int)WaveType.DPCM ].DPCMVolume = (byte)vol;
 

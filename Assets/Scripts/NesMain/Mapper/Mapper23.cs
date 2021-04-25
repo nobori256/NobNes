@@ -1,6 +1,34 @@
 ﻿//==========================================================================
 // Konami VRC2 
-// 月風魔伝 
+// ✕Akumajou Special: Boku Dracula-kun
+//   悪魔城スペシャル　ぼくドラキュラくん
+//   
+// ○Contra
+//   魂斗羅
+//   
+// ○Crisis Force
+//   クライシスフォース
+//   
+// ○Dragon Scroll
+//   ドラゴンスクロール
+//   
+// ○Ganbare Goemon 2
+//   がんばれゴエモン２
+//   
+// ○Getsufuu Maden
+//   月風魔伝
+//   
+// ○Jarinko Chie: Bakudan Musume no Shiawase Sagashi
+//   じゃりン子チエ
+//   
+// ○Konami Wai Wai World
+//   コナミ　ワイワイワールド
+//   
+// ○Parodius Da!
+//   パロディウスだ！
+//   
+// ○Tiny Toon Adventures
+//   タイニートゥーンアドベンチャーズ
 //==========================================================================
 using System;
 using UnityEngine;
@@ -17,7 +45,7 @@ public class Mapper23 : NesMapper
 
 	private	byte		IRQ_Enable = 0;
 	private	byte		IRQ_Cnt = 0;
-	private	byte		IRQ_Latch;
+	private	byte		IRQ_Latch = 0;
 	private	int			IRQ_Clock;
 
 
@@ -36,7 +64,6 @@ public class Mapper23 : NesMapper
 			reg[ nPage ] = (byte)nPage;
 
 		reg[ 8 ] = 0x00;
-		reg[ 9 ] = 0x01;
 	}
 
 
@@ -57,7 +84,8 @@ public class Mapper23 : NesMapper
 			case 0x8008:
 			case 0x800C:
 			{
-				if ( reg[ 8 ] != 0 ) 
+                    Value %= prg;
+                    if ( reg[ 8 ] != 0 ) 
 					m_CPU.SetPrgBank( 2 , Value );
 				else
 					m_CPU.SetPrgBank( 0 , Value );
@@ -77,10 +105,10 @@ public class Mapper23 : NesMapper
 							m_PPU.SetMirroring( 0 );	 /* Horizontal */
 						break;
 						case 2:
-							m_PPU.SetMirroring( 2 );	 /* One Screen 0x2000 */
+							m_PPU.SetMirroring( 3 );	 /* One Screen 0x2000 */
 						break;
 						case 3:
-							m_PPU.SetMirroring( 3 );	 /* One Screen 0x2400 */
+							m_PPU.SetMirroring( 2 );	 /* One Screen 0x2400 */
 						break;
 					}
 				}
@@ -94,7 +122,8 @@ public class Mapper23 : NesMapper
 			case 0xA004:
 			case 0xA008:
 			case 0xA00C:
-				m_CPU.SetPrgBank( 1 , Value );
+                Value %= prg;
+                m_CPU.SetPrgBank( 1 , Value );
 			break;
 
 			case 0xB000:
@@ -199,8 +228,8 @@ public class Mapper23 : NesMapper
 
 			case 0xF008:
 				IRQ_Enable = (byte)( Value & 0x03 );
-				IRQ_Cnt = IRQ_Latch;
-				IRQ_Clock = 0;
+                if((IRQ_Enable & 0x02 )== 1)
+                    IRQ_Cnt = IRQ_Latch;
 			break;
 
 			case 0xF00C:
@@ -216,21 +245,23 @@ public class Mapper23 : NesMapper
 	//	@return	加算サイクル値 
 	//================================================
 	public override void Cycle( int Cycle )
-	{ 
-		if( ( IRQ_Enable & 0x02 ) == 0x02 )
-		{
-			IRQ_Clock += Cycle;
-			while( IRQ_Clock >= 0x72 )
-			{
-				IRQ_Clock -= 0x72;
-				IRQ_Cnt += 1;
-				if( IRQ_Cnt == 0x00 )
-				{
-					m_CPU.IrqReq = true;
-					IRQ_Cnt = IRQ_Latch;
-				IRQ_Enable = (byte)((IRQ_Enable & 0x01) * 3);
-				}
-			}
-		}
-	}
+	{
+        if ((IRQ_Enable & 0x02) == 0x02)
+        {
+            IRQ_Clock += Cycle;
+            while (IRQ_Clock >= 0x72)
+            {
+                IRQ_Clock -= 0x72;
+                if (IRQ_Cnt == 0xFF)
+                {
+                    m_CPU.IrqReq = true;
+                    IRQ_Cnt = IRQ_Latch;
+                }
+                else
+                {
+                    IRQ_Cnt += 1;
+                }
+            }
+        }
+    }
 }

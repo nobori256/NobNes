@@ -404,11 +404,11 @@ public class NesCPU
     //	ファミコンのプログラム部は、実は32kしかありません 
     //	これはプログラム部の最大サイズが32kに限定されるということです。 
     //	2Mだの3MだののROMを扱うためには、何らかの工夫が必要となります。 
-    //	ファミコンではこの32kの領域を8k毎に4つの領域切り分け、特殊な方法を使うことで 
+    //	ファミコンではこの32kの領域を8k毎に4つの領域に切り分け、 
     //	この領域単位で中身を入れ替えることで大容量を実現しました。
     //	これをバンク切り替えといいます。 
     //	入れ替えるだけなので、同時に存在できる当然最大サイズは32kのままです。 
-    //	なお、特殊な方法といっても、ROM領域に適当な数値を書き込むことで任意の領域を切り替えるという仕様です。 
+    //	バンク切り替えの一般的な作法としては、ROM領域に適当な数値を書き込むことで領域を切り替えるという仕様になっています。 
     //	プログラム的な言い方をすると、
     //		romdata0[ X ][ 0x2000 ] // $8000～
     //		romdata1[ X ][ 0x2000 ] // $A000～
@@ -3448,15 +3448,17 @@ public class NesCPU
 
 /*
 			{
-				if( debugon )
+//				if( debugon )
 				{
-					NesMain.print( 
-						"A:"+REG_A.ToString("X2")+
-						", X:"+REG_X.ToString("X2")+
-						", Y:"+REG_Y.ToString("X2")+
-						", REG_S:"+REG_SP.ToString("X2")+
-						" FLAG:$"+STA_P.ToString("X2")+
-						":[        ]   PC:$"+REG_PC.ToString("X4") );
+                    Debug.Log(
+                        "" + REG_PC.ToString("X4") +
+                        " A:" + REG_A.ToString("X2") +
+                        " X:" + REG_X.ToString("X2") +
+                        " Y:" + REG_Y.ToString("X2") +
+                        " P:" + STA_P.ToString("X2") +
+                        " SP:" + REG_SP.ToString("X2") +
+                        " PPU:   ,   " +
+                        " CYC:" + CPU_CYCLE.ToString("X2"));
 				}
 			}
 */
