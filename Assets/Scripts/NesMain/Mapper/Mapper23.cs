@@ -99,16 +99,16 @@ public class Mapper23 : NesMapper
 					switch ( Value & 0x03 )
 					{
 						case 0:
-							m_PPU.SetScrType( 1 );	 /* Vertical */
+							m_PPU.SetMirroring( 1 );	 /* Vertical */
 						break;
 						case 1:
-							m_PPU.SetScrType( 0 );	 /* Horizontal */
+							m_PPU.SetMirroring( 0 );	 /* Horizontal */
 						break;
 						case 2:
-							m_PPU.SetScrType( 3 );	 /* One Screen 0x2000 */
+							m_PPU.SetMirroring( 3 );	 /* One Screen 0x2000 */
 						break;
 						case 3:
-							m_PPU.SetScrType( 2 );	 /* One Screen 0x2400 */
+							m_PPU.SetMirroring( 2 );	 /* One Screen 0x2400 */
 						break;
 					}
 				}
