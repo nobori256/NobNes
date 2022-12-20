@@ -622,7 +622,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 297052177}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7a9caabc035333e46abeca01276fff1b, type: 3}
+  m_Script: {fileID: 11500000, guid: 37b32c526f7c1a44cabd631fcc0a7fc1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &317154949
@@ -819,7 +819,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 317154949}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7a9caabc035333e46abeca01276fff1b, type: 3}
+  m_Script: {fileID: 11500000, guid: 37b32c526f7c1a44cabd631fcc0a7fc1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &333578031
@@ -1066,7 +1066,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 442319536}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 878333016fec4d8498259f901f6a31e6, type: 3}
+  m_Script: {fileID: 11500000, guid: 0d70b41a67fa89d48906769e37939202, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   joystick: {fileID: 1621047037}
@@ -1268,7 +1268,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 451325207}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7a9caabc035333e46abeca01276fff1b, type: 3}
+  m_Script: {fileID: 11500000, guid: 37b32c526f7c1a44cabd631fcc0a7fc1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &477262090
@@ -1974,7 +1974,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 774040846}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7a9caabc035333e46abeca01276fff1b, type: 3}
+  m_Script: {fileID: 11500000, guid: 37b32c526f7c1a44cabd631fcc0a7fc1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
 --- !u!1 &882687453
