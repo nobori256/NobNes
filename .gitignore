@@ -5,3 +5,8 @@ NobNes.sln
 *.bak
 .vs/
 obj/
+Library/
+Logs/
+Temp/
+UserSettings/
+cache/
