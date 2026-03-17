@@ -23,6 +23,9 @@ public class MainCtrl : MonoBehaviour
     public Text m_MessageDialogText = null;
 
     public GameObject m_NesTextureObj = null;
+    public GameObject m_ChrDebugObj = null;
+    public GameObject m_VramDebugObj = null;
+
     public Canvas m_RootCanvas = null;
 
     public Vector2 m_ScreenSize = Vector2.zero;

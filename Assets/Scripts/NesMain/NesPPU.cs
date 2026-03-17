@@ -151,8 +151,8 @@ public class NesPPU
 	private	Attr[]			m_AttrTmp = new Attr[ 32 * 32 * 4 ];
 
 	// セルパターン 
-	private byte[]			m_Cell256Bmp = new byte[ 0x2000 / 16 * 64 ];		// 展開用パターンテーブル 
-	private	byte[]			m_PpuCashFlag = new byte[ 512 ];					// キャッシュフラグ 
+	public	byte[]			m_Cell256Bmp = new byte[ 0x2000 / 16 * 64 ];		// 展開用パターンテーブル 
+	public	byte[]			m_PpuCashFlag = new byte[ 512 ];					// キャッシュフラグ 
 
 
 

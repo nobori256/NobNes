@@ -25,8 +25,15 @@ public class NesEmu : MonoBehaviour
 	private	IntPtr					m_PixelsPtr = IntPtr.Zero;
 
 	private	bool					m_MakeTexture = true;
+	private	bool					m_MakeCharVramTexture = true;
+	private	bool					m_MakeVramTexture = true;
 
+	// キャラクタデバッグ用テクスチャ (128x256)
+	public Texture2D 				m_ChrDebugTex;
+	private Color32[]				m_ChrPixels = new Color32[128 * 256];
 
+	public Texture2D m_VramDebugTex;
+	private Color32[] m_VramPixels;
 
     //private float[]                 test = new float[(int)NesAPU.PCM_PLAY_OUTRATE];
     //private AudioClip dummy;
@@ -52,42 +59,10 @@ public class NesEmu : MonoBehaviour
         m_MapperNum = mapperNum.ToString();
 
 
-        // 貼り付けるテクスチャを準備します 
-        //MeshRenderer meshRenderer = this.gameObject.AddComponent<MeshRenderer>();
-        //meshRenderer.material = new Material( Shader.Find( "Diffuse" ) );
-        //MeshFilter meshFilter = this.gameObject.AddComponent<MeshFilter>();
-
-        //meshFilter.mesh = new Mesh();
-        //Mesh mesh = meshFilter.sharedMesh;
-        //mesh.name = "Quad";
-        //mesh.vertices = new Vector3[]{
-        //          //new Vector3( -128.0f ,  128.0f ,  0 ),
-        //          //new Vector3(  128.0f ,  128.0f ,  0 ),
-        //          //new Vector3( -128.0f , -128.0f ,  0 ),
-        //          //new Vector3(  128.0f , -128.0f ,  0 ),
-        //          new Vector3( -0.5f ,  0.5f ,  0 ),
-        //          new Vector3(  0.5f ,  0.5f ,  0 ),
-        //          new Vector3( -0.5f , -0.5f ,  0 ),
-        //          new Vector3(  0.5f , -0.5f ,  0 ),
-
-        //      };
-        //mesh.triangles = new int[]{
-        //	 0 , 1 , 2 , 1 , 3 , 2 ,
-        //};
-        //mesh.uv = new Vector2[]{
-        //	new Vector3( 0 , 0 ,  0 ),
-        //	new Vector3( 1 , 0 ,  0 ),
-        //	new Vector3( 0 , 0.875f ,  0 ),
-        //	new Vector3( 1 , 0.875f ,  0 ),
-        //};
-        //mesh.RecalculateNormals();	// 法線の再計算
-        //mesh.RecalculateBounds();	// バウンディングボリュームの再計算
-        ////mesh.Optimize();
-
         // 画像を貼るテクスチャを作成 
         m_Texture = new Texture2D( 256 , 256 , TextureFormat.RGBA32 , false );
 
-		// テクスチャの拡大方法をニアレストネイバーに変更
+		// 拡大時にボケないよう設定
 		m_Texture.filterMode = FilterMode.Point;
 
 		// Color32 型の配列としてテクスチャの参照をもらう
@@ -99,13 +74,28 @@ public class NesEmu : MonoBehaviour
 		// そのテクスチャのアドレスをもらう
 		m_PixelsPtr = m_PixelsHandle.AddrOfPinnedObject();
 
-
         MainCtrl.instance.m_NesTextureObj.GetComponent<RawImage>().texture = m_Texture;
 
 
-        //GetComponent<Renderer>().material.mainTexture = m_Texture;
-        //Shader shader = Shader.Find("Sprites/Default");
-        //GetComponent<Renderer>().material.shader = shader;
+		m_ChrDebugTex = new Texture2D( 128 , 256 , TextureFormat.RGBA32 , false );
+
+		// 拡大時にボケないよう設定
+		m_ChrDebugTex.filterMode = FilterMode.Point;
+		m_ChrDebugTex.wrapMode = TextureWrapMode.Clamp;
+
+        // ピクセル配列の確保
+        m_ChrPixels = m_ChrDebugTex.GetPixels32();
+
+        // UI（RawImage）への適用
+        MainCtrl.instance.m_ChrDebugObj.GetComponent<RawImage>().texture = m_ChrDebugTex;
+
+
+
+
+		m_VramDebugTex = new Texture2D(512, 480, TextureFormat.RGBA32, false);
+		m_VramDebugTex.filterMode = FilterMode.Point;
+		m_VramPixels = m_VramDebugTex.GetPixels32();
+		MainCtrl.instance.m_VramDebugObj.GetComponent<RawImage>().texture = m_VramDebugTex;
    }
 
     //================================================
@@ -148,6 +138,13 @@ public class NesEmu : MonoBehaviour
         // 作成された画像データからテクスチャを作成 
         if ( m_MakeTexture )
 			MakeTexture();
+
+        if ( m_MakeCharVramTexture )
+			MakeChrTexture();
+
+
+        if ( m_MakeVramTexture )
+			MakeVramTexture();
         //sw.Stop();
         //Debug.Log(sw.Elapsed);
     }
@@ -454,5 +451,155 @@ public class NesEmu : MonoBehaviour
         sw.Close();*/
     }
 
+
+
+
+	unsafe public void MakeChrTexture()
+	{
+		if (m_NesMain == null) return;
+	    var ppu = m_NesMain.m_PPU;
+
+	    fixed (Color32* pColm = &m_ChrPixels[0])
+	    {
+	        // --- ★BGパレット0番（$3F00-$3F03）の現在の色を取得 ---
+	        // NESのパレットメモリから色番号（0x00-0x3F）を読み、実色(Color32)に変換
+	        Color32[] currentPal = new Color32[4];
+	        for (int i = 0; i < 4; i++)
+	        {
+	            // パレットメモリから色インデックスを取得
+	            // ※0番目は背景色（共通）
+	            byte colorIdx = ppu.ReadEx((ushort)(0x3F00 + i));
+	            // NesMain等にあるシステムカラーテーブル（64色）から実色を取得
+	            currentPal[i] = NesPPU.T_COLOR32[colorIdx & 0x3F];
+	        }
+
+	        for (int tileIdx = 0; tileIdx < 512; tileIdx++)
+	        {
+	            if (ppu.m_PpuCashFlag[tileIdx] == 0)
+	            {
+	                ppu.MakeCellData08(tileIdx);
+	            }
+
+	            int tileX = tileIdx % 16;
+	            int tileY = tileIdx / 16;
+
+	            for (int py = 0; py < 8; py++)
+	            {
+	                for (int px = 0; px < 8; px++)
+	                {
+	                    int srcIdx = (tileIdx * 64) + (py * 8 + px);
+	                    byte pxl = ppu.m_Cell256Bmp[srcIdx]; // 0, 1, 2, or 3
+
+	                    // --- ★実際のパレット色を適用 ---
+	                    Color32 col = currentPal[pxl & 0x03];
+
+	                    int destX = (tileX * 8) + px;
+	                    int destY = (tileY * 8) + py;
+	                    int flippedY = 255 - destY;
+	                    pColm[flippedY * 128 + destX] = col;
+	                }
+	            }
+	        }
+	    }
+	    m_ChrDebugTex.SetPixels32(m_ChrPixels);
+	    m_ChrDebugTex.Apply();
+	}
+
+
+	unsafe public void MakeVramTexture()
+	{
+	    if (m_NesMain == null) return;
+	    var ppu = m_NesMain.m_PPU;
+	    var cpu = m_NesMain.m_CPU;
+
+	    fixed (Color32* pColm = &m_VramPixels[0])
+	    {
+	        // 4枚のネームテーブル空間をループ（$2000, $2400, $2800, $2C00）
+	        for (int nt = 0; nt < 4; nt++)
+	        {
+	            int offsetX = (nt % 2) * 256;
+	            int offsetY = (nt / 2) * 240;
+	            ushort vramBase = (ushort)(0x2000 + (nt * 0x400));
+
+	            for (int ty = 0; ty < 30; ty++) // 縦30タイル
+	            {
+	                for (int tx = 0; tx < 32; tx++) // 横32タイル
+	                {
+	                    // 1. タイル番号を取得
+	                    byte tileIdx = ppu.ReadEx((ushort)(vramBase + ty * 32 + tx));
+
+	                    // 2. パレット番号（属性）を取得
+	                    // 属性テーブルは各ネームテーブルの最後の64バイト（$23C0～）
+	                    int attrX = tx / 4;
+	                    int attrY = ty / 4;
+	                    byte attrByte = ppu.ReadEx((ushort)(vramBase + 0x03C0 + (attrY * 8) + attrX));
+	                    
+	                    // 2x2タイル（16x16ピクセル）単位でどの2bitを使うか決定
+	                    int shift = ((ty & 2) << 1) | (tx & 2); 
+	                    int palIdx = (attrByte >> shift) & 0x03;
+
+	                    // 3. このタイルで使用するパレット4色を確定
+	                    Color32[] tilePal = new Color32[4];
+	                    for (int i = 0; i < 4; i++)
+	                    {
+	                        byte colorCode = ppu.ReadEx((ushort)(0x3F00 + (palIdx * 4) + i));
+	                        tilePal[i] = NesPPU.T_COLOR32[colorCode & 0x3F];
+	                    }
+
+	                    // 4. タイルの描画（8x8）
+	                    // BG側のキャラクタバンク（$0000 or $1000）を使用
+	                    int bankOffs = cpu.m_BgCellOffset; 
+	                    if (ppu.m_PpuCashFlag[bankOffs + tileIdx] == 0) ppu.MakeCellData08(bankOffs + tileIdx);
+
+	                    for (int py = 0; py < 8; py++)
+	                    {
+	                        for (int px = 0; px < 8; px++)
+	                        {
+	                            byte dot = ppu.m_Cell256Bmp[(bankOffs + tileIdx) * 64 + (py * 8 + px)];
+	                            
+	                            int destX = offsetX + (tx * 8) + px;
+	                            int destY = offsetY + (ty * 8) + py;
+	                            
+	                            // 上下反転して格納
+	                            int flippedY = 479 - destY;
+	                            pColm[flippedY * 512 + destX] = tilePal[dot & 0x03];
+	                        }
+	                    }
+	                }
+	            }
+	        }
+	    }
+
+
+	// --- 現在の表示範囲（カメラ枠）を描画 ---
+    // loopy_v から現在のスクロール座標を取得
+    // bit 0-4: coarse X, bit 5-9: coarse Y, bit 10-11: nametable, bit 12-14: fine Y
+    int scrollX = ((cpu.loopy_v & 0x001F) << 3) | (cpu.loopy_x & 0x07);
+    int scrollY = ((cpu.loopy_v & 0x03E0) >> 2) | ((cpu.loopy_v & 0x7000) >> 12);
+    
+    // ネームテーブルのベース位置を加算
+    if ((cpu.loopy_v & 0x0400) != 0) scrollX += 256;
+    if ((cpu.loopy_v & 0x0800) != 0) scrollY += 240;
+
+    // 赤い枠線を描画（簡易的な矩形描画）
+    for (int w = 0; w < 256; w++) {
+        DrawDebugPixel(scrollX + w, scrollY, new Color32(255, 0, 0, 255));           // 上辺
+        DrawDebugPixel(scrollX + w, scrollY + 239, new Color32(255, 0, 0, 255));     // 下辺
+    }
+    for (int h = 0; h < 240; h++) {
+        DrawDebugPixel(scrollX, scrollY + h, new Color32(255, 0, 0, 255));           // 左辺
+        DrawDebugPixel(scrollX + 255, scrollY + h, new Color32(255, 0, 0, 255));     // 右辺
+    }
+	    m_VramDebugTex.SetPixels32(m_VramPixels);
+
+	    m_VramDebugTex.Apply();
+	}
+	private void DrawDebugPixel(int x, int y, Color32 col) {
+	    // VRAM空間（512x480）からはみ出さないようにラッピング処理
+	    x %= 512;
+	    y %= 480;
+	    int flippedY = 479 - y;
+	    m_VramPixels[flippedY * 512 + x] = col;
+	}
 
 }
