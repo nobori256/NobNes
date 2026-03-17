@@ -134,7 +134,7 @@ public class NesCPU
 	public static ushort	RESET_VECTOR = 0xFFFC;
 	public static ushort	IRQ_VECTOR = 0xFFFE;
 
-	// マスタークロック     : (236,250 / 11) KHz = 約 21.48 MHz 
+	// マスタークロック	 : (236,250 / 11) KHz = 約 21.48 MHz 
 	public static float		MASTER_CLOCK = 236250000.0f / 11.0f;
 
 	// CPUクロック 約 1.79 MHz( 1789772.7272727272727272727272727 ) 
@@ -209,11 +209,11 @@ public class NesCPU
 		{
 			m_StaN = value & N_FLAG;
 			m_StaV = value & V_FLAG;
-			m_StaR = value & R_FLAG;
+			m_StaR = 1;
 			m_StaB = value & B_FLAG;
 			m_StaD = value & D_FLAG;
 			m_StaI = value & I_FLAG;
-			m_StaZ = ( ( value & Z_FLAG ) == 0 )? 1:0;
+			m_StaZ = value & Z_FLAG;
 			m_StaC = value & C_FLAG;
 		}
 	}
@@ -260,8 +260,8 @@ public class NesCPU
 	private int				m_StaZ = 0;
 	public int				STA_Z
 	{
-		get { return ( ( m_StaZ & 0xFF ) == 0 )? 1:0; }
-		set { m_StaZ = value; }
+		get { return m_StaZ; }
+		set { m_StaZ = ( (value & 0xFF) == 0 ) ? 1 : 0; }
 	}
 
 	private int				m_StaC = 0;
@@ -328,21 +328,21 @@ public class NesCPU
 
 	//==========================================================================
 	// CPUサイクル 出典)http://hkpr.info/nemu/
-	// マスタークロック     : (236,250 / 11) KHz = 約 21.48 MHz
-	// CPU クロック         : 236,250 / 11 / 12  = 約  1.79 MHz
+	// マスタークロック	 : (236,250 / 11) KHz = 約 21.48 MHz
+	// CPU クロック		 : 236,250 / 11 / 12  = 約  1.79 MHz
 	// 1 秒間の画面更新数   : 59.94 回
-	// NTSC 走査線数        : 525 本 (262.5 本)
+	// NTSC 走査線数		: 525 本 (262.5 本)
 	// (60 Hz で画面更新するため、ノンインターレス表示時の
 	//  有効な線数は走査線の 1 / 2)
-	// [NTSC 有効走査線      : 485 本 (242.5 本)]
+	// [NTSC 有効走査線	  : 485 本 (242.5 本)]
 	// ファミコンの縦解像度 : 224
 	// 
 	// 1 回の画面更新内に使える
-	// CPU のクロック数     : 1.79.. / 59.94 = 約 29.8 KHz
+	// CPU のクロック数	 : 1.79.. / 59.94 = 約 29.8 KHz
 	// 1 ラインの描画完了までに使える
-	// CPU のクロック数     : 29.8.. / 262.5 = 約 113 Hz( 0.113750113 )
+	// CPU のクロック数	 : 29.8.. / 262.5 = 約 113 Hz( 0.113750113 )
 	// 最初のラインの描画から, V-Blank 開始までにかかる
-	// CPU のクロック数     : 113..  * 224   = 25480.0254800254...
+	// CPU のクロック数	 : 113..  * 224   = 25480.0254800254...
 	//==========================================================================
 	public int		CPU_CYCLE = 0;
 	public void AddCpuCycle( int Cycle )
@@ -396,29 +396,29 @@ public class NesCPU
 		m_NES = _nes;
 		m_PPU = _ppu;
 		m_APU = _apu;
-        m_BankOffset[6] = m_NES.m_RomImage.Length - 0x2000;
-        m_BankOffset[7] = m_NES.m_RomImage.Length - 0x1000;
-        m_Error = 0;
-    }
+		m_BankOffset[6] = m_NES.m_RomImage.Length - 0x2000;
+		m_BankOffset[7] = m_NES.m_RomImage.Length - 0x1000;
+		m_Error = 0;
+	}
 
-    //================================================
-    //	
-    //================================================
-    //	ファミコンのプログラム部は、実は32kしかありません 
-    //	これはプログラム部の最大サイズが32kに限定されるということです。 
-    //	2Mだの3MだののROMを扱うためには、何らかの工夫が必要となります。 
-    //	ファミコンではこの32kの領域を8k毎に4つの領域に切り分け、 
-    //	この領域単位で中身を入れ替えることで大容量を実現しました。
-    //	これをバンク切り替えといいます。 
-    //	入れ替えるだけなので、同時に存在できる当然最大サイズは32kのままです。 
-    //	バンク切り替えの一般的な作法としては、ROM領域に適当な数値を書き込むことで領域を切り替えるという仕様になっています。 
-    //	プログラム的な言い方をすると、
-    //		romdata0[ X ][ 0x2000 ] // $8000～
-    //		romdata1[ X ][ 0x2000 ] // $A000～
-    //		romdata2[ X ][ 0x2000 ] // $C000～
-    //		romdata3[ X ][ 0x2000 ] // $E000～
-    //	↑プログラムがこんな配列になってるイメージだと捉えやすいかも 
-    public void SetPrgBank( int BankNo0 , int BankNo1 , int BankNo2 , int BankNo3 )
+	//================================================
+	//	
+	//================================================
+	//	ファミコンのプログラム部は、実は32kしかありません 
+	//	これはプログラム部の最大サイズが32kに限定されるということです。 
+	//	2Mだの3MだののROMを扱うためには、何らかの工夫が必要となります。 
+	//	ファミコンではこの32kの領域を8k毎に4つの領域に切り分け、 
+	//	この領域単位で中身を入れ替えることで大容量を実現しました。
+	//	これをバンク切り替えといいます。 
+	//	入れ替えるだけなので、同時に存在できる当然最大サイズは32kのままです。 
+	//	バンク切り替えの一般的な作法としては、ROM領域に適当な数値を書き込むことで領域を切り替えるという仕様になっています。 
+	//	プログラム的な言い方をすると、
+	//		romdata0[ X ][ 0x2000 ] // $8000～
+	//		romdata1[ X ][ 0x2000 ] // $A000～
+	//		romdata2[ X ][ 0x2000 ] // $C000～
+	//		romdata3[ X ][ 0x2000 ] // $E000～
+	//	↑プログラムがこんな配列になってるイメージだと捉えやすいかも 
+	public void SetPrgBank( int BankNo0 , int BankNo1 , int BankNo2 , int BankNo3 )
 	{
 		m_BankOffset[  8 ] = BankNo0 * 0x2000 + 16 + 0x0000;
 		m_BankOffset[  9 ] = BankNo0 * 0x2000 + 16 + 0x1000;
@@ -441,30 +441,30 @@ public class NesCPU
 	{
 		m_BankOffset[ ProgramNo + 8 ] = BankNo * 0x1000 + 16;
 	}
-    public void SetPrgBank8K(int ProgramNo, int BankNo)
-    {
-        m_BankOffset[ProgramNo + 8] = BankNo * 0x2000 + 16 + 0x0000;
-        m_BankOffset[ProgramNo + 9] = BankNo * 0x2000 + 16 + 0x1000;
-    }
-    public void SetPrg8KBank(int ProgramNo, int BankNo)
-    {
-        m_BankOffset[ProgramNo*2+0] = BankNo * 0x2000 + 16 + 0x0000;
-        m_BankOffset[ProgramNo*2+1] = BankNo * 0x2000 + 16 + 0x1000;
-    }
-    public void SetPrgBank16K(int ProgramNo, int BankNo)
-    {
-        m_BankOffset[ProgramNo*2+0] = ( BankNo * 2 + 0 ) * 0x2000 + 16 + 0x0000;
-        m_BankOffset[ProgramNo*2+1] = ( BankNo * 2 + 0 ) * 0x2000 + 16 + 0x1000;
-        m_BankOffset[ProgramNo*2+2] = ( BankNo * 2 + 1 ) * 0x2000 + 16 + 0x0000;
-        m_BankOffset[ProgramNo*2+3] = ( BankNo * 2 + 1 ) * 0x2000 + 16 + 0x1000;
-    }
+	public void SetPrgBank8K(int ProgramNo, int BankNo)
+	{
+		m_BankOffset[ProgramNo + 8] = BankNo * 0x2000 + 16 + 0x0000;
+		m_BankOffset[ProgramNo + 9] = BankNo * 0x2000 + 16 + 0x1000;
+	}
+	public void SetPrg8KBank(int ProgramNo, int BankNo)
+	{
+		m_BankOffset[ProgramNo*2+0] = BankNo * 0x2000 + 16 + 0x0000;
+		m_BankOffset[ProgramNo*2+1] = BankNo * 0x2000 + 16 + 0x1000;
+	}
+	public void SetPrgBank16K(int ProgramNo, int BankNo)
+	{
+		m_BankOffset[ProgramNo*2+0] = ( BankNo * 2 + 0 ) * 0x2000 + 16 + 0x0000;
+		m_BankOffset[ProgramNo*2+1] = ( BankNo * 2 + 0 ) * 0x2000 + 16 + 0x1000;
+		m_BankOffset[ProgramNo*2+2] = ( BankNo * 2 + 1 ) * 0x2000 + 16 + 0x0000;
+		m_BankOffset[ProgramNo*2+3] = ( BankNo * 2 + 1 ) * 0x2000 + 16 + 0x1000;
+	}
 
 
 
-    //================================================
-    //	CPUリセット 
-    //================================================
-    public void Reset()
+	//================================================
+	//	CPUリセット 
+	//================================================
+	public void Reset()
 	{
 		// 恐らく本物はクリアしていない 
 		REG_A = 0;
@@ -490,18 +490,18 @@ public class NesCPU
 		STA_C = 0;
 
 		REG_PC = Read16( RESET_VECTOR );
-    }
+	}
 
 
 
-    //================================================
-    //	メモリの値を取得 
-    //================================================
-    public byte Read08( ushort addr )
+	//================================================
+	//	メモリの値を取得 
+	//================================================
+	public byte Read08( ushort addr )
 	{
-        // プログラムROM 
-        // Mapper69 ギミック等では0x6000番地も使用されているようだ
-        if ( addr >= 0x6000 )
+		// プログラムROM 
+		// Mapper69 ギミック等では0x6000番地も使用されているようだ
+		if ( addr >= 0x6000 )
 		{
 			return m_NES.m_RomImage[ ( addr & 0x0FFF ) + m_BankOffset[ addr >> 12 ] ];
 		}
@@ -519,17 +519,17 @@ public class NesCPU
 
 			if( addr == REG_PPUSTATUS )
 			{
-			    // 1. 書き込み順序フラグをリセット
-			    m_RegVramAddrFlag = false;
-			    
-			    // 2. loopy_w（書き込みラッチ）を明示的にリセット
-			    loopy_w = 0; 
+				// 1. 書き込み順序フラグをリセット
+				m_RegVramAddrFlag = false;
+				
+				// 2. loopy_w（書き込みラッチ）を明示的にリセット
+				loopy_w = 0; 
 
-			    value = m_Mem[ addr ];
+				value = m_Mem[ addr ];
 
-			    // 3. V-Blankフラグ（bit7）をクリア
+				// 3. V-Blankフラグ（bit7）をクリア
 //				// TODO:スプライトゼロヒットのクリアは資料によってまちまち 
-			    m_Mem[ REG_PPUSTATUS ] &= (byte)( ~REG_PPUSTATUS_VBLANK );
+				m_Mem[ REG_PPUSTATUS ] &= (byte)( ~REG_PPUSTATUS_VBLANK );
 			}
 
 			/*
@@ -620,7 +620,7 @@ public class NesCPU
 
 	ushort Read16( ushort addr )
 	{
-        // Mapper69 ギミック等では0x6000番地も使用されているようだ
+		// Mapper69 ギミック等では0x6000番地も使用されているようだ
 		if( addr >= 0x6000 )
 		{
 			int offset = ( addr & 0x0FFF ) + m_BankOffset[ addr >> 12 ];
@@ -772,31 +772,34 @@ public class NesCPU
 		}
 		else if( addr == REG_JOYPAD1 )
 		{
-			int		data = value & 1;
-			/*---------- 入力クリア */
-			if( data == 0 )
+			// 0ビット目が「Strobe（ストロボ）フラグ」
+			int strobe = value & 1;
+
+			if( strobe == 1 )
 			{
-				for( int cnt=0 ; cnt<(int)PAD.NES_PAD_MAX ; cnt++ )
-				{
-					m_PadData[ 0 , cnt ] = m_NES.m_PadData[ 0 , cnt ];
-					m_PadData[ 1 , cnt ] = m_NES.m_PadData[ 0 , cnt ];
-				}
-			}
-			/*---------- 入力リセット */
-			else if( data == 1 )
-			{
+				// ストロボが1の間は、読み込みポインタを常に先頭（Aボタン）に固定し続ける
 				G_PadReadNo[ 0 ] = 0;
 				G_PadReadNo[ 1 ] = 0;
 			}
+			else
+			{
+				// 1から0に変化した瞬間に、その時点の最新のパッド入力を固定する
+				// ※本来はここでNesMainの入力状態をm_PadDataにコピーするのが実機に近い挙動
+				for( int cnt=0 ; cnt<(int)PAD.NES_PAD_MAX ; cnt++ )
+				{
+					m_PadData[ 0 , cnt ] = m_NES.m_PadData[ 0 , cnt ];
+					m_PadData[ 1 , cnt ] = m_NES.m_PadData[ 1 , cnt ]; // 2コンも同様
+				}
+			}
 		}
-        else if (addr >= 0x8000)
-        {
-            m_NES.m_Mapper.BankChange(addr, value);
-        }
-        else if (addr >= 0x6000)
-        {
-            m_NES.m_RomImage[(addr & 0x0FFF) + m_BankOffset[addr >> 12]] = (byte)value;
-        }
+		else if (addr >= 0x8000)
+		{
+			m_NES.m_Mapper.BankChange(addr, value);
+		}
+		else if (addr >= 0x6000)
+		{
+			m_NES.m_RomImage[(addr & 0x0FFF) + m_BankOffset[addr >> 12]] = (byte)value;
+		}
 
 		else
 		{
@@ -1041,7 +1044,7 @@ public class NesCPU
 
 	//================================================
 	//	 TSX	[N:0:0:0:0:0:Z:0]
-	//	 	SをXへコピーします 
+	//	 	SをXへコピーします(フラグは変化する) 
 	//================================================
 	private void __TSX()
 	{
@@ -1063,14 +1066,11 @@ public class NesCPU
 
 	//================================================
 	//	 TXS	[N:0:0:0:0:0:Z:0]
-	//	 	XをSへコピーします 
+	//	 	XをSへコピーします(フラグは変化しない！) 
 	//================================================
 	private void __TXS()
 	{
 		REG_SP = REG_X;
-// TODO:要確認 
-//		STA_N = REG_SP;
-//		STA_Z = REG_SP;
 	}
 
 	//================================================
@@ -1402,21 +1402,26 @@ public class NesCPU
 		// ※恐らく演算後の上位バイトに変化があった場合のことかと思われ 
 		if( flag )
 		{
-			int tmp = REG_PC & 0xff00;
+			// 分岐前のPC上位バイトを保持（ページ跨ぎ判定用）
+			int oldPage = REG_PC & 0xFF00;
 
-			if( ( m_Imm1 & 0x80 ) != 0 )
-				REG_PC += (ushort)( 2 - ( 0x100 - m_Imm1 ) );
-			else
-				REG_PC += (ushort)( 2 + m_Imm1 );
+			// 現在のPCは「命令(1byte) + オペランド(1byte)」を読み終えた直後なので、
+			// そこから相対アドレス(m_Imm1)分ジャンプする
+			// sbyteにキャストすることで、0x80～0xFFが自動的に -128～-1 になる
+			sbyte offset = (sbyte)m_Imm1;
+			REG_PC = (ushort)( REG_PC + 2 + offset );
 
 			AddCpuCycle( 3 );
 
-			// 繰り上がり発生？ 
-			if( tmp != ( REG_PC & 0xff00 ) )
+			// ページ跨ぎ（上位バイトの変化）が発生した場合は +1 サイクル
+			if( oldPage != ( REG_PC & 0xFF00 ) )
+			{
 				AddCpuCycle( 1 );
+			}
 		}
 		else
 		{
+			// 分岐しない場合は、単純に次の命令へ（2バイト進む）
 			REG_PC += 2;
 			AddCpuCycle( 2 );
 		}
@@ -1458,11 +1463,11 @@ public class NesCPU
 
 
 	public int				m_Frame = 0;
-    public int m_Count = 0;
-    public bool m_Loop = true;
+	public int m_Count = 0;
+	public bool m_Loop = true;
 
 
-    public bool Run()
+	public bool Run()
 	{
 		m_VBlank = false;
 		m_ScanLine = 0;
@@ -1476,9 +1481,9 @@ public class NesCPU
 
 		var oldSycle = 0;
 
-        m_Loop = true;
+		m_Loop = true;
 
-        while (m_Loop)
+		while (m_Loop)
 		{
 			while( CPU_CYCLE >= CPU_CYCLE_DEF * ( m_ScanLine + 1 ) )
 			{
@@ -1486,13 +1491,13 @@ public class NesCPU
 
 				m_APU.Update( CPU_CYCLE );
 
-                m_NES.m_Mapper.HSync(m_ScanLine);
+				m_NES.m_Mapper.HSync(m_ScanLine);
 
-                m_ScanLine += 1;
+				m_ScanLine += 1;
 
 				if( m_ScanLine >= CRT_VBLANK_END + 1 )
 				{
-                    m_Loop = false;
+					m_Loop = false;
 					m_APU.AddEvent( CPU_CYCLE , 0x00FF , 0 );
 					m_NES.m_Mapper.VSyncEnd( CPU_CYCLE );
 				}
@@ -1506,7 +1511,8 @@ public class NesCPU
 						Write08( REG_PPUCTRL1 , (byte)( Read08( REG_PPUCTRL1 ) & ~( REG_PPUCTRL1_MAINSCR ) ) );
 
 						Write08( REG_PPUSTATUS , REG_PPUSTATUS_VBLANK );
-// PPUコントロールレジスタ1の割り込み許可フラグを見る 
+
+						// PPUコントロールレジスタ1の割り込み許可フラグを見る 
 						if( ( Read08( REG_PPUCTRL1 ) & REG_PPUCTRL1_VBRANK ) != 0 )
 						{
 							oldSycle = CPU_CYCLE;
@@ -1548,7 +1554,7 @@ public class NesCPU
 						", Y:"+REG_Y.ToString("X2")+
 						", REG_S:"+REG_SP.ToString("X2")+
 						" FLAG:$"+STA_P.ToString("X2")+
-						":[        ]   PC:$"+REG_PC.ToString("X4") );
+						":[		]   PC:$"+REG_PC.ToString("X4") );
 				}
 			}
 */
@@ -3488,9 +3494,9 @@ public class NesCPU
 				case 0xFF: _CmdUndefined(); break;
 */
 				default: _CmdUndefined();
-                    m_NES.m_ErrorResult.ErrorType = -2;
-                    m_NES.m_ErrorResult.ErrorCode = m_Imm0;
-                    break;
+					m_NES.m_ErrorResult.ErrorType = -2;
+					m_NES.m_ErrorResult.ErrorCode = m_Imm0;
+					break;
 			}
 //			if( m_Error != 0 )
 //				break;
@@ -3501,117 +3507,118 @@ public class NesCPU
 			{
 //				if( debugon )
 				{
-                    Debug.Log(
-                        "" + REG_PC.ToString("X4") +
-                        " A:" + REG_A.ToString("X2") +
-                        " X:" + REG_X.ToString("X2") +
-                        " Y:" + REG_Y.ToString("X2") +
-                        " P:" + STA_P.ToString("X2") +
-                        " SP:" + REG_SP.ToString("X2") +
-                        " PPU:   ,   " +
-                        " CYC:" + CPU_CYCLE.ToString("X2"));
+					Debug.Log(
+						"" + REG_PC.ToString("X4") +
+						" A:" + REG_A.ToString("X2") +
+						" X:" + REG_X.ToString("X2") +
+						" Y:" + REG_Y.ToString("X2") +
+						" P:" + STA_P.ToString("X2") +
+						" SP:" + REG_SP.ToString("X2") +
+						" PPU:   ,   " +
+						" CYC:" + CPU_CYCLE.ToString("X2"));
 				}
 			}
 */
 		}
 
 		m_Frame += 1;
-        return (m_Error == 0)? false:true;
-    }
+		return (m_Error == 0)? false:true;
+	}
 
 	public void _CmdUndefined()
 	{
 		Debug.Log( "未定義命令: PC:" + "0x" + REG_PC.ToString( "X4" ) +  " , 0x" + m_Imm0.ToString( "X2" ));
-        /*
-                for( int cnt=m_History.Count-1 ; cnt>=0 ; cnt-- )
-                    Debug.Log( "\t" + m_History[ cnt ].addr.ToString( "X4" ) + "\t" + MnemonicList[m_History[ cnt ].value ] + "\t" + m_History[ cnt ].value + "\t" +  m_History[ cnt ].flag );
-        */
-        //Application.Quit();
-        REG_PC += 1;
-        m_Error = 1;
-        m_Loop = false;
-    }
+		/*
+				for( int cnt=m_History.Count-1 ; cnt>=0 ; cnt-- )
+					Debug.Log( "\t" + m_History[ cnt ].addr.ToString( "X4" ) + "\t" + MnemonicList[m_History[ cnt ].value ] + "\t" + m_History[ cnt ].value + "\t" +  m_History[ cnt ].flag );
+		*/
+		//Application.Quit();
+		REG_PC += 1;
+		m_Error = 1;
+		m_Loop = false;
+	}
 
-// ここはどっかのサイトからコピペ 
-        static public string[] MnemonicList = {
-            // 0x00   0x01   0x02   0x03   0x04   0x05   0x06   0x07
-               "BRK", "ORA", "",    "",    "",    "ORA", "ASL", "",
-            // 0x08   0x09   0x0A   0x0B   0x0C   0x0D   0x0E   0x0F
-               "PHP", "ORA", "ASL", "",    "",    "ORA", "ASL", "",
-            
-            // 0x10   0x11   0x12   0x13   0x14   0x15   0x16   0x17
-               "BPL", "ORA", "",    "",    "",    "ORA", "ASL", "",
-            // 0x18   0x19   0x1A   0x1B   0x1C   0x1D   0x1E   0x1F
-               "CLC", "ORA", "",    "",    "",    "ORA", "ASL", "",
-            
-            // 0x20   0x21   0x22   0x23   0x24   0x25   0x26   0x27
-               "JSR", "AND", "",    "",    "BIT", "AND", "ROL", "",
-            // 0x28   0x29   0x2A   0x2B   0x2C   0x2D   0x2E   0x2F
-               "PLP", "AND", "ROL", "",    "BIT", "AND", "ROL", "",
-            
-            // 0x30   0x31   0x32   0x33   0x34   0x35   0x36   0x37
-               "BMI", "AND", "",    "",    "",    "AND", "ROL", "",
-            // 0x38   0x39   0x3A   0x3B   0x3C   0x3D   0x3E   0x3F
-               "SEC", "AND", "",    "",    "",    "AND", "ROL", "",
-            
-            // 0x40   0x41   0x42   0x43   0x44   0x45   0x46   0x47
-               "RTI", "EOR", "",    "",    "",    "EOR", "LSR", "",
-            // 0x48   0x49   0x4A   0x4B   0x4C   0x4D   0x4E   0x4F
-               "PHA", "EOR", "LSR", "",    "JMP", "EOR", "LSR", "",
-            
-            // 0x50   0x51   0x52   0x53   0x54   0x55   0x56   0x57
-               "BVC", "EOR", "",    "",    "",    "EOR", "LSR", "",
-            // 0x58   0x59   0x5A   0x5B   0x5C   0x5D   0x5E   0x5F
-               "CLI", "EOR", "",    "",    "",    "EOR", "LSR", "",
-            
-            // 0x60   0x61   0x62   0x63   0x64   0x65   0x66   0x67
-               "RTS", "ADC", "",    "",    "",    "ADC", "ROR", "",
-            // 0x68   0x69   0x6A   0x6B   0x6C   0x6D   0x6E   0x6F
-               "PLA", "ADC", "ROR", "",    "JMP", "ADC", "ROR", "",
-            
-            // 0x70   0x71   0x72   0x73   0x74   0x75   0x76   0x77
-               "BVS", "ADC", "",    "",    "",    "ADC", "ROR", "",
-            // 0x78   0x79   0x7A   0x7B   0x7C   0x7D   0x7E   0x7F
-               "SEI", "ADC", "",    "",    "",    "ADC", "ROR", "",
-            
-            // 0x80   0x81   0x82   0x83   0x84   0x85   0x86   0x87
-               "",    "STA", "",    "",    "STY", "STA", "STX", "",
-            // 0x88   0x89   0x8A   0x8B   0x8C   0x8D   0x8E   0x8F
-               "DEY", "",    "TXA", "",    "STY", "STA", "STX", "",
-            
-            // 0x90   0x91   0x92   0x93   0x94   0x95   0x96   0x97
-               "BCC", "STA", "",    "",    "STY", "STA", "STX", "",
-            // 0x98   0x99   0x9A   0x9B   0x9C   0x9D   0x9E   0x9F
-               "TYA", "STA", "TXS", "",    "",    "STA", "",    "",
-            
-            // 0xA0   0xA1   0xA2   0xA3   0xA4   0xA5   0xA6   0xA7
-               "LDY", "LDA", "LDX", "",    "LDY", "LDA", "LDX", "",
-            // 0xA8   0xA9   0xAA   0xAB   0xAC   0xAD   0xAE   0xAF
-               "TAY", "LDA", "TAX", "",    "LDY", "LDA", "LDX", "",
-            
-            // 0xB0   0xB1   0xB2   0xB3   0xB4   0xB5   0xB6   0xB7
-               "BCS", "LDA", "",    "",    "LDY", "LDA", "LDX", "",
-            // 0xB8   0xB9   0xBA   0xBB   0xBC   0xBD   0xBE   0xBF
-               "CLV", "LDA", "TSX", "",    "LDY", "LDA", "LDX", "",
-            
-            // 0xC0   0xC1   0xC2   0xC3   0xC4   0xC5   0xC6   0xC7
-               "CPY", "CMP", "",    "",    "CPY", "CMP", "DEC", "",
-            // 0xC8   0xC9   0xCA   0xCB   0xCC   0xCD   0xCE   0xCF
-               "INY", "CMP", "DEX", "",    "CPY", "CMP", "DEC", "",
-            
-            // 0xD0   0xD1   0xD2   0xD3   0xD4   0xD5   0xD6   0xD7
-               "BNE", "CMP", "",    "",    "",    "CMP", "DEC", "",
-            // 0xD8   0xD9   0xDA   0xDB   0xDC   0xDD   0xDE   0xDF
-               "CLD", "CMP", "",    "",    "",    "CMP", "DEC", "",
-            
-            // 0xE0   0xE1   0xE2   0xE3   0xE4   0xE5   0xE6   0xE7
-               "CPX", "SBC", "",    "",    "CPX", "SBC", "INC", "",
-            // 0xE8   0xE9   0xEA   0xEB   0xEC   0xED   0xEE   0xEF
-               "INX", "SBC", "NOP", "SBC", "CPX", "SBC", "INC", "",
+	// ここはどっかのサイトからコピペ 
+	static public string[] MnemonicList =
+	{
+		// 0x00   0x01   0x02   0x03   0x04   0x05   0x06   0x07
+		   "BRK", "ORA", "",	"",	"",	"ORA", "ASL", "",
+		// 0x08   0x09   0x0A   0x0B   0x0C   0x0D   0x0E   0x0F
+		   "PHP", "ORA", "ASL", "",	"",	"ORA", "ASL", "",
+		
+		// 0x10   0x11   0x12   0x13   0x14   0x15   0x16   0x17
+		   "BPL", "ORA", "",	"",	"",	"ORA", "ASL", "",
+		// 0x18   0x19   0x1A   0x1B   0x1C   0x1D   0x1E   0x1F
+		   "CLC", "ORA", "",	"",	"",	"ORA", "ASL", "",
+		
+		// 0x20   0x21   0x22   0x23   0x24   0x25   0x26   0x27
+		   "JSR", "AND", "",	"",	"BIT", "AND", "ROL", "",
+		// 0x28   0x29   0x2A   0x2B   0x2C   0x2D   0x2E   0x2F
+		   "PLP", "AND", "ROL", "",	"BIT", "AND", "ROL", "",
+		
+		// 0x30   0x31   0x32   0x33   0x34   0x35   0x36   0x37
+		   "BMI", "AND", "",	"",	"",	"AND", "ROL", "",
+		// 0x38   0x39   0x3A   0x3B   0x3C   0x3D   0x3E   0x3F
+		   "SEC", "AND", "",	"",	"",	"AND", "ROL", "",
+		
+		// 0x40   0x41   0x42   0x43   0x44   0x45   0x46   0x47
+		   "RTI", "EOR", "",	"",	"",	"EOR", "LSR", "",
+		// 0x48   0x49   0x4A   0x4B   0x4C   0x4D   0x4E   0x4F
+		   "PHA", "EOR", "LSR", "",	"JMP", "EOR", "LSR", "",
+		
+		// 0x50   0x51   0x52   0x53   0x54   0x55   0x56   0x57
+		   "BVC", "EOR", "",	"",	"",	"EOR", "LSR", "",
+		// 0x58   0x59   0x5A   0x5B   0x5C   0x5D   0x5E   0x5F
+		   "CLI", "EOR", "",	"",	"",	"EOR", "LSR", "",
+		
+		// 0x60   0x61   0x62   0x63   0x64   0x65   0x66   0x67
+		   "RTS", "ADC", "",	"",	"",	"ADC", "ROR", "",
+		// 0x68   0x69   0x6A   0x6B   0x6C   0x6D   0x6E   0x6F
+		   "PLA", "ADC", "ROR", "",	"JMP", "ADC", "ROR", "",
+		
+		// 0x70   0x71   0x72   0x73   0x74   0x75   0x76   0x77
+		   "BVS", "ADC", "",	"",	"",	"ADC", "ROR", "",
+		// 0x78   0x79   0x7A   0x7B   0x7C   0x7D   0x7E   0x7F
+		   "SEI", "ADC", "",	"",	"",	"ADC", "ROR", "",
+		
+		// 0x80   0x81   0x82   0x83   0x84   0x85   0x86   0x87
+		   "",	"STA", "",	"",	"STY", "STA", "STX", "",
+		// 0x88   0x89   0x8A   0x8B   0x8C   0x8D   0x8E   0x8F
+		   "DEY", "",	"TXA", "",	"STY", "STA", "STX", "",
+		
+		// 0x90   0x91   0x92   0x93   0x94   0x95   0x96   0x97
+		   "BCC", "STA", "",	"",	"STY", "STA", "STX", "",
+		// 0x98   0x99   0x9A   0x9B   0x9C   0x9D   0x9E   0x9F
+		   "TYA", "STA", "TXS", "",	"",	"STA", "",	"",
+		
+		// 0xA0   0xA1   0xA2   0xA3   0xA4   0xA5   0xA6   0xA7
+		   "LDY", "LDA", "LDX", "",	"LDY", "LDA", "LDX", "",
+		// 0xA8   0xA9   0xAA   0xAB   0xAC   0xAD   0xAE   0xAF
+		   "TAY", "LDA", "TAX", "",	"LDY", "LDA", "LDX", "",
+		
+		// 0xB0   0xB1   0xB2   0xB3   0xB4   0xB5   0xB6   0xB7
+		   "BCS", "LDA", "",	"",	"LDY", "LDA", "LDX", "",
+		// 0xB8   0xB9   0xBA   0xBB   0xBC   0xBD   0xBE   0xBF
+		   "CLV", "LDA", "TSX", "",	"LDY", "LDA", "LDX", "",
+		
+		// 0xC0   0xC1   0xC2   0xC3   0xC4   0xC5   0xC6   0xC7
+		   "CPY", "CMP", "",	"",	"CPY", "CMP", "DEC", "",
+		// 0xC8   0xC9   0xCA   0xCB   0xCC   0xCD   0xCE   0xCF
+		   "INY", "CMP", "DEX", "",	"CPY", "CMP", "DEC", "",
+		
+		// 0xD0   0xD1   0xD2   0xD3   0xD4   0xD5   0xD6   0xD7
+		   "BNE", "CMP", "",	"",	"",	"CMP", "DEC", "",
+		// 0xD8   0xD9   0xDA   0xDB   0xDC   0xDD   0xDE   0xDF
+		   "CLD", "CMP", "",	"",	"",	"CMP", "DEC", "",
+		
+		// 0xE0   0xE1   0xE2   0xE3   0xE4   0xE5   0xE6   0xE7
+		   "CPX", "SBC", "",	"",	"CPX", "SBC", "INC", "",
+		// 0xE8   0xE9   0xEA   0xEB   0xEC   0xED   0xEE   0xEF
+		   "INX", "SBC", "NOP", "SBC", "CPX", "SBC", "INC", "",
 
-            // 0xF0   0xF1   0xF2   0xF3   0xF4   0xF5   0xF6   0xF7
-               "BEQ", "SBC", "",    "",    "",    "SBC", "INC", "",
-            // 0xF8   0xF9   0xFA   0xFB   0xFC   0xFD   0xFE   0xFF
-               "SED", "SBC", "",    "",    "",    "SBC", "INC", ""
-        };
+		// 0xF0   0xF1   0xF2   0xF3   0xF4   0xF5   0xF6   0xF7
+		   "BEQ", "SBC", "",	"",	"",	"SBC", "INC", "",
+		// 0xF8   0xF9   0xFA   0xFB   0xFC   0xFD   0xFE   0xFF
+		   "SED", "SBC", "",	"",	"",	"SBC", "INC", ""
+	};
 }
