@@ -13,7 +13,7 @@
 //
 //
 //		・エミュレータって 
-//			大まかに言って、CPUエミュレーションとは、本来のCPUが持つ機能・挙動をなぞりることです。
+//			大まかに言って、CPUエミュレーションとは、本来のCPUが持つ機能・挙動をなぞることです。
 //			命令とメモリとレジスタ、そしてその実行にかかる時間、その全てをきちんとトレースしなければなりません。
 //
 //			バイナリデータを仮想CPUに渡すと、仮想CPUはバイナリの特定の位置(NESフォーマットでは決まっている。「リセット」参照)からデータの読み込みを開始します。
@@ -377,7 +377,10 @@ public class NesCPU
 	// スクロール値 
 	public byte				loopy_x = 0;							// 3-bit subtile x-offset
 	public ushort			loopy_v = 0;							// vram address -- used for reading/writing through $2007
+	public ushort			loopy_w = 0;							// vram address -- used for reading/writing through $2007
 	public ushort			loopy_t = 0;							// temp vram address
+
+	private byte			m_VramReadBuf = 0;
 
 	private bool			m_IrqReq = false;
 	public bool				IrqReq
@@ -516,14 +519,20 @@ public class NesCPU
 
 			if( addr == REG_PPUSTATUS )
 			{
-				// 背景スクロールオフセットの書き込み順序もクリアされる 
-				m_RegVramAddrFlag = false;
-				value = m_Mem[ addr ];
+			    // 1. 書き込み順序フラグをリセット
+			    m_RegVramAddrFlag = false;
+			    
+			    // 2. loopy_w（書き込みラッチ）を明示的にリセット
+			    loopy_w = 0; 
 
-//				// TODO:スプライトゼロヒットのクリアが資料によってまちまち 
-				m_Mem[ REG_PPUSTATUS ] &= (byte)( ~REG_PPUSTATUS_VBLANK );
+			    value = m_Mem[ addr ];
+
+			    // 3. V-Blankフラグ（bit7）をクリア
+//				// TODO:スプライトゼロヒットのクリアは資料によってまちまち 
+			    m_Mem[ REG_PPUSTATUS ] &= (byte)( ~REG_PPUSTATUS_VBLANK );
 			}
 
+			/*
 			// PPUメモリデータ 
 			else if( addr == REG_VRAMACCESS )
 			{
@@ -542,6 +551,45 @@ public class NesCPU
 					loopy_v +=  1;
 					m_RegVramAddr += 1;
 				}
+			}
+			*/
+			// PPUメモリデータ 
+			else if( addr == REG_VRAMACCESS )
+			{
+				// --- 【重要：実機仕様】$2007の読み出しは1回分遅延する ---
+				// まずは前回のバッファ値を戻り値の候補にする
+				byte valueOut = m_VramReadBuf;
+
+				// 実際にPPUメモリから値を読み出す（ReadExは副作用のない読み出し関数）
+				byte realVramValue = m_PPU.ReadEx( m_RegVramAddr );
+
+				if( m_RegVramAddr >= 0x3F00 )
+				{
+					// パレット領域 ($3F00-$3FFF) は遅延なしで即座に返る
+					valueOut = realVramValue;
+					// ただし、バッファには「パレットの下にあるネームテーブルの値」が格納される仕様
+					m_VramReadBuf = m_PPU.ReadEx((ushort)(m_RegVramAddr - 0x1000));
+				}
+				else
+				{
+					// 通常領域は現在の値をバッファに格納し、次回に備える
+					m_VramReadBuf = realVramValue;
+				}
+
+				// VRAMアドレスをインクリメント（$2000のbit2により1または32）
+				if( ( m_Mem[ REG_PPUCTRL1 ] & REG_PPUCTRL1_VRAMINC ) != 0 )
+				{
+					m_RegVramAddr += 32;
+				}
+				else
+				{
+					m_RegVramAddr += 1;
+				}
+				
+				// loopy_v (描画用レジスタ) も同期させる
+				loopy_v = m_RegVramAddr;
+
+				return valueOut;
 			}
 			else
 				value = m_Mem[ addr ];
@@ -596,25 +644,29 @@ public class NesCPU
 			{
 				m_Mem[ addr ] = value;
 
+				// 背景とスプライトのセル読み込みオフセットを更新
 				m_BgVramOffset = (ushort)( ( ( value & REG_PPUCTRL1_BGBASE ) != 0 )? 0x1000:0000 );
 				m_BgCellOffset = (ushort)( ( ( value & REG_PPUCTRL1_BGBASE ) != 0 )? 0x0100:0000 );
 				m_SprVramOffset = (ushort)( ( ( value & REG_PPUCTRL1_SPRBASE ) != 0 )? 0x1000:0000 );
 				m_SprCellOffset = (ushort)( ( ( value & REG_PPUCTRL1_SPRBASE ) != 0 )? 0x0100:0000 );
 				m_PPU.RegReset();
 
+				// --- 【重要：実機仕様】loopy_t の更新 ---
+				// $2000の下位2bit（名前テーブル選択）は loopy_t の bit10,11 に反映される
+				// t: ...BA.. ........ = d: ......BA
 				loopy_t = (ushort)( (loopy_t & 0xF3FF) | ( ( value & 0x03 ) << 10 ) );
 			}
 			else if( addr == REG_SCROLL )
 			{
 				if( m_RegVramAddrFlag == false )
 				{
-					m_RegVramAddrFlag = true;
-
 					// t:0000000000011111=d:11111000
 					loopy_t = (ushort)( ( loopy_t & 0xFFE0 ) | ( value >> 3 ) );
 
 					// x=d:00000111
 					loopy_x = (byte)( value & 0x07 );
+
+					m_RegVramAddrFlag = true;
 				}
 				else
 				{
@@ -641,11 +693,10 @@ public class NesCPU
 					この件はloopyというアメリカ人が権威であり、世の中のNESエミュの、この描画部分に関しては、
 					大概この人のロジックの派生。
 #endif
-					// t:0000001111100000=d:11111000
-					loopy_t = (ushort)( ( loopy_t & 0xFC1F ) | ( ( value & 0xF8 ) << 2 ) );
-
-					// t:0111000000000000=d:00000111
-					loopy_t = (ushort)( ( loopy_t & 0x8FFF ) | ( ( value & 0x07 ) << 12 ) );
+					// t: CBA..HG FED..... = d: FEDCBA.. (粗いYスクロール)
+					// t: .CBA.... ........ = d: .....CBA (細かいYスクロール)
+					loopy_t = (ushort)((loopy_t & 0x8FFF) | ((value & 0x07) << 12));
+					loopy_t = (ushort)((loopy_t & 0xFC1F) | ((value & 0xF8) << 2));
 
 					m_RegVramAddrFlag = false;
 				}
@@ -658,43 +709,38 @@ public class NesCPU
 				// 上位8ビット、下位8ビットの順に書き込む。 
 				if( m_RegVramAddrFlag == false )
 				{
-					m_RegVramAddr = (ushort)( value << 8 );
-					m_RegVramAddrFlag = true;
+					// t: .FEDCBA ........ = d: ..FEDCBA (上位6ビットをセット、bit14は0)
+					loopy_t = (ushort)((loopy_t & 0x00FF) | ((value & 0x3F) << 8));
 
-					// t:0011111100000000=d:00111111
-					// t:1100000000000000=0
-					loopy_t = (ushort)( (loopy_t & 0x00FF) | ((value & 0x3F) << 8) );
+					m_RegVramAddrFlag = true; // ラッチを切り替える ($2005と共有！)
 				}
 				else
 				{
-					// t:0000000011111111=d:11111111
-					loopy_t = (ushort)( (loopy_t & 0xFF00) | value);
+					// t: ........ HGFEDCBA = d: HGFEDCBA
+					loopy_t = (ushort)((loopy_t & 0xFF00) | value);
 
-					// v=t
+					// 2回目の書き込みが完了した瞬間に、一時レジスタ(t)が現在のアドレス(v)にコピーされる
 					loopy_v = loopy_t;
 
-					m_RegVramAddr |= (ushort)( value & 0x00FF );
-					m_RegVramAddrFlag = false;
+					// 元のアドレス変数も更新
+					m_RegVramAddr = loopy_v;
+
+					m_RegVramAddrFlag = false; // ラッチを戻す
 				}
 			}
 
 			// VRAMアクセスレジスタ 
 			else if( addr == REG_VRAMACCESS )
 			{
-				// $2006によって指定されたPPUメモリアドレスへデータを書き込む。 
+				// $2006によって指定されたPPUメモリアドレスへデータを書き込む。 
 				m_PPU.Write( m_RegVramAddr , value );
 
-				// 書き込む度にスプライトメモリアドレスはインクリメント($2000のビット2によって+=1、+=32)する。 
-				if( ( Read08( REG_PPUCTRL1 ) & REG_PPUCTRL1_VRAMINC ) != 0 )
-				{
-					loopy_v += 32;
-					m_RegVramAddr += 32;
-				}
-				else
-				{
-					loopy_v +=  1;
-					m_RegVramAddr += 1;
-				}
+				// 書き込む度にスプライトメモリアドレスはインクリメントする
+				int inc = ( ( Read08( REG_PPUCTRL1 ) & REG_PPUCTRL1_VRAMINC ) != 0 ) ? 32 : 1;
+				m_RegVramAddr += (ushort)inc;
+
+				// loopy_v も同期
+				loopy_v = m_RegVramAddr;
 			}
 
 			// スプライトアドレスレジスタ 
@@ -706,6 +752,7 @@ public class NesCPU
 			else if( addr == REG_PPUACCESS )
 			{
 				m_PPU.SprWrite( m_CpuRegSprAddr , value );
+				m_CpuRegSprAddr++;
 			}
 
 			else
@@ -1043,15 +1090,15 @@ public class NesCPU
 	//================================================
 	private void __ADC( ushort addr )
 	{
-		int data = Read08( addr );
-
+		int data = Read08(addr);
 		int value = REG_A + data + STA_C;
-		if( value >= 0x100 )
-			STA_C = C_FLAG;
-		else
-			STA_C = 0;
 
-		STA_V = (byte)(((((REG_A ^ data) & 0x80) ^ 0x80) & ((REG_A ^ value) & 0x80)) >> 1);
+		// Vフラグ: 「同じ符号同士を足したのに、結果の符号が変わった」場合にセット
+		STA_V = (((REG_A ^ value) & (data ^ value) & 0x80) != 0) ? 1 : 0;
+
+		// Cフラグ: 8ビット（255）を超えたらキャリー
+		STA_C = (value > 0xFF) ? 1 : 0;
+
 		REG_A = (byte)value;
 		STA_N = REG_A;
 		STA_Z = REG_A;
@@ -1327,22 +1374,16 @@ public class NesCPU
 	//================================================
 	private void __SBC( ushort addr )
 	{
-		int data = Read08( addr );
+		int data = Read08(addr);
+		// 6502の減算: A - data - (1 - C) 
+		int value = REG_A - data - (1 - STA_C);
 
-//		int vflag = REG_A & 0x80;
-//		int value = REG_A - Read08( addr ) - ( ( STA_C == 0 )? 1:0 );
-		int value = REG_A - data - ( ( STA_C == 0 )? 1:0 );
-		if( value >= 0 )
-			STA_C = C_FLAG;
-		else
-			STA_C = 0;
-/*
-		if( vflag != ( REG_A & 0x80 ) )
-			STA_V = V_FLAG;
-		else
-			STA_V = 0;
-*/
-		STA_V = (byte)(((REG_A ^ value) & (REG_A ^ data) & 0x80) >> 1);
+		// Vフラグ: 加算と同様のロジック（データの補数との比較）
+		STA_V = (((REG_A ^ value) & (REG_A ^ data) & 0x80) != 0) ? 1 : 0;
+
+		// Cフラグ: 結果が0以上ならキャリーセット（ボロー（借用）がない状態）
+		STA_C = (value >= 0) ? 1 : 0;
+
 		REG_A = (byte)value;
 		STA_N = REG_A;
 		STA_Z = REG_A;
@@ -3073,8 +3114,18 @@ public class NesCPU
 				//================================================
 				case 0x6C:
 				{
-					REG_PC += 1;
-					REG_PC = Read16( GetAbs() );
+					ushort addr = GetAbs(); // オペランドから参照先アドレス(例:$01FF)を取得
+
+					// 下位バイトの取得
+					byte low = Read08(addr);
+
+					// 上位バイトの取得（実機バグ：ページを跨がず、同じページ内の先頭に戻る）
+					// 例：addrが$01FFなら、次は$0200ではなく$0100を読む
+					ushort nextAddr = (ushort)((addr & 0xFF00) | ((addr + 1) & 0x00FF));
+					byte high = Read08(nextAddr);
+
+					REG_PC = (ushort)(low | (high << 8));
+
 					AddCpuCycle( 5 );
 				}
 				break;

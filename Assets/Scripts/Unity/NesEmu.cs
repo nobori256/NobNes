@@ -261,6 +261,56 @@ public class NesEmu : MonoBehaviour
     //    Marshal.FreeCoTaskMem(pPlt);
     //    Marshal.FreeCoTaskMem(pCrt);
     //}
+	unsafe public void MakeTexture()
+    {
+        if (m_NesMain == null) return;
+        
+        var ppu = m_NesMain.m_PPU;
+
+        fixed (Color32* pColm = &m_Pixels[0])
+        {
+            Color32* pCol = pColm;
+            for (int dotY = 0; dotY < 224; dotY++)
+            {
+                int offset = (dotY + 16 + 8) * (256 + 16);
+                for (int dotX = 0; dotX < 256; dotX++)
+                {
+                    int pixelIdx = dotX + offset + 8;
+
+                    // --- 元のロジックでベースの色を決定 ---
+                    byte colIdx = ppu.m_PaletTbl[ppu.m_Crt256Bmp[pixelIdx]];
+                    Color32 finalColor = NesPPU.T_COLOR32[colIdx];
+
+                    // --- デバッグタグによるフィルム合成 ---
+                    byte tag = ppu.m_DebugTag[pixelIdx];
+
+                    // BGフィルム（青）を 30% の強さで乗せる
+                    if (ppu.m_DebugBgFilter && (tag & 0x80) != 0)
+                    {
+                        // 合成計算: (元の色 * 0.7) + (デバッグ色 * 0.3)
+                        finalColor.r = (byte)(finalColor.r * 0.7f);
+                        finalColor.g = (byte)(finalColor.g * 0.7f);
+                        finalColor.b = (byte)(finalColor.b * 0.7f + 255 * 0.3f);
+                    }
+
+                    // SPRフィルム（赤）を 30% の強さで乗せる
+                    if (ppu.m_DebugSprFilter && (tag & 0x40) != 0)
+                    {
+                        // 合成計算: (現在の色 * 0.7) + (赤 * 0.3)
+                        finalColor.r = (byte)(finalColor.r * 0.7f + 255 * 0.3f);
+                        finalColor.g = (byte)(finalColor.g * 0.7f);
+                        finalColor.b = (byte)(finalColor.b * 0.7f);
+                    }
+
+                    *pCol++ = finalColor;
+                }
+            }
+        }
+
+        m_Texture.SetPixels32(m_Pixels);
+        m_Texture.Apply();
+    }
+/*
     unsafe public void MakeTexture()
     {
         if (m_NesMain == null) return;
@@ -287,7 +337,7 @@ public class NesEmu : MonoBehaviour
         m_Texture.SetPixels32(m_Pixels);
         m_Texture.Apply();
     }
-
+*/
 
     //================================================
     //	@brief	Unityが演奏中に、データが必要になるとコールされます 
