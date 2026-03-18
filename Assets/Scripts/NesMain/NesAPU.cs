@@ -1660,57 +1660,59 @@ public class NesAPU
 
 public void SyncAudio(long cpuCycle)
 {
-    // 1. 前回同期からの経過サイクルを計算
     long delta = cpuCycle - m_LastSyncCycle;
-    if (delta <= 0) 
-    {
-        m_LastSyncCycle = cpuCycle;
-        return;
-    }
+    if (delta <= 0) return;
 
-    // 2. 未処理のサイクルとして蓄積
-    m_AccumulatedCycles += (double)delta;
-    
-    // --- 【重要】フレームカウンタ（240Hz/192Hz）の同期 ---
-    // 音量減衰やスイープを機能させるため、経過時間分だけカウンタを進めます
-    m_FrameSeqAccumulator += (double)delta;
-    double cyclesPer240Hz = NesCPU.CPU_CLOCK / 240.0;
-    while (m_FrameSeqAccumulator >= cyclesPer240Hz)
-    {
-        m_RegData[1].CounterFunc(); // 240Hzごとの音量変化などを実行
-        m_FrameSeqAccumulator -= cyclesPer240Hz;
-    }
-
-    // ノイズやDPCMの内部状態（乱数等）を更新
-    m_RegData[1].OtherCounterFunc((float)delta);
-    
-    // イベント（レジスタ書き込み）を現在のサイクルまで実行反映させる
+    // 1. 標準音源（APU）のレジスタを「今」のサイクルまで一気に確定させる
+    // これを while の外に出すことで、標準音源の「鳴りっぱなし」や「音痴」を防ぎます
     m_RegData[1].GetEventQue((float)cpuCycle);
 
+    m_AccumulatedCycles += (double)delta;
+    
+    // フレームシーケンサ同期
+    m_FrameSeqAccumulator += (double)delta;
+    double cyclesPer240Hz = NesCPU.CPU_CLOCK / 240.0;
+    while (m_FrameSeqAccumulator >= cyclesPer240Hz) {
+        m_RegData[1].CounterFunc(); 
+        m_FrameSeqAccumulator -= cyclesPer240Hz;
+    }
+    m_RegData[1].OtherCounterFunc((float)delta);
     m_LastSyncCycle = cpuCycle;
 
-    // 3. サンプル生成
-    double cyclesPerSample = NesCPU.CPU_CLOCK / SAMPLING_RATE;
-    int safetyCounter = 0;
-    
+    double cyclesPerSample = NesCPU.CPU_CLOCK / (double)SAMPLING_RATE;
+    float currentCycle = m_RegData[1].m_EventCycles;
+
+    // 2. サンプル生成ループ
     while (m_AccumulatedCycles >= cyclesPerSample)
     {
-        // 演奏用データ (m_RegData[1]) から各チャンネルの音を取得
-        // ※メソッド名の綴りミス「TRIANGRE」に注意して修正しました
-        float s0 = m_RegData[1].RenderWaveSQUARE(0);    // 矩形波1
-        float s1 = m_RegData[1].RenderWaveSQUARE(1);    // 矩形波2
-        float s2 = m_RegData[1].RenderWaveTRIANGRE();   // 三角波 (REに修正)
-        float s3 = m_RegData[1].RenderWaveNOISE();      // ノイズ
-        float s4 = m_RegData[1].RenderDPCM();           // DPCM
+        // --- 拡張音源のレンダリング ---
+        float exSound = 0;
+        if (m_NES.m_Mapper != null) {
+            // マッパー側（VRC6）は独自のキューを持っているので、
+            // ループ内で currentCycle ごとに呼ぶことで、書き込みタイミングを精密に再現します
+            exSound = m_NES.m_Mapper.SoundFunc(currentCycle);
+        }
 
-        // マスターミックス
-        float finalSample = (s0 + s1 + s2 + s3 + s4) * 0.2f;
+        // --- 標準音源のレンダリング (s0～s4) ---
+        // ここでは GetEventQue を呼ばず、Render だけを行います
+        var rd = m_RegData[1];
+        float s0 = rd.RenderWaveSQUARE(0);
+        float s1 = rd.RenderWaveSQUARE(1);
+        float s2 = rd.RenderWaveTRIANGRE();
+        float s3 = rd.RenderWaveNOISE();
+        float s4 = rd.RenderDPCM();
 
-        m_AudioOutBuffer.Enqueue(finalSample);
+        // ミックス
+        float mixed = (s0 + s1) * 0.4f + (s2 * 0.5f) + (s3 * 0.3f) + (s4 * 0.4f) + (exSound * 0.5f);
+        
+        // 最終出力
+        m_AudioOutBuffer.Enqueue(mixed * 0.15f);
 
+        currentCycle += (float)cyclesPerSample;
         m_AccumulatedCycles -= cyclesPerSample;
-        if (++safetyCounter > 1000) break;
     }
+    
+    m_RegData[1].m_EventCycles = currentCycle;
 }
 
 	public void ResetFrameSync()

@@ -1476,7 +1476,10 @@ public class NesCPU
 		m_VBlank = false;
 		m_ScanLine = 0;
 		CPU_CYCLE = 0;
+
 		m_APU.ResetFrameSync(); // LastSyncCycle を 0 に戻す
+		m_APU.m_LastSyncCycle = 0;
+        m_APU.m_RegData[1].m_EventCycles = 0; // APU側の時計をリセット
 
 		Write08( REG_PPUSTATUS , (byte)( Read08( REG_PPUSTATUS ) & ~( REG_PPUSTATUS_VBLANK ) ) );
 		loopy_v = loopy_t;
