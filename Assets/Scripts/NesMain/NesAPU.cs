@@ -149,13 +149,15 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using System.Threading;
+using System.Collections.Concurrent;
 
 //==========================================================================
 //	@brief
 //==========================================================================
 public class NesAPU
 {
-	static public float SAMPLING_RATE = 48000;
+	static public float SAMPLING_RATE = 48000.0f;
+
 
 	public enum WaveType
 	{
@@ -185,6 +187,15 @@ public class NesAPU
 	public NesCPU					m_CPU = null;										// NES CPU本体 
 
 	public 	List<EventQue>			savedata = new List<EventQue>();
+
+
+	// 生成された波形サンプルを溜めるバッファ
+	public	ConcurrentQueue<float>	m_AudioOutBuffer = new ConcurrentQueue<float>();
+
+	// 前回の同期からの経過サイクルを保持
+	private	double					m_AccumulatedCycles = 0;
+	public	long					m_LastSyncCycle = 0;
+	private	double					m_FrameSeqAccumulator = 0;
 
 
 	//==========================================================================
@@ -490,7 +501,7 @@ public class NesAPU
 		public 	byte[]					m_Reg40XX = new byte[ 0x1F ];
 
 		// フレームレート 
-		private	int						m_CntRate = 5;
+		public	int						m_CntRate = 5;
 
 		// タイムスケール 
 		public	float					m_TimeScale = 1.0f;
@@ -906,7 +917,7 @@ public class NesAPU
 					m_Counter = -1;
 				}
 				break;
-
+/*
 				// フレームカウンタ更新
 				// これは実際のNESにはないコードです
 				case 0x00FE:
@@ -918,6 +929,7 @@ public class NesAPU
 					m_EventCycles = 0;
 					m_TimeScale = m_NES.m_TimeScale;
 				break;
+*/
 			}
 		}
 
@@ -1618,7 +1630,7 @@ public class NesAPU
 //savedata.Add( new EventQue( (float)Cycles , Reg , Value ) );
 		}
 	}
-
+/*
 	// フレームカウンタ用
 	// フレームカウンタは$4017の設定値に関わらず、1フレームに4回発生します
 	public void Update( int Cycles )
@@ -1644,5 +1656,66 @@ public class NesAPU
 			}
 		}
 	}
+*/
 
+public void SyncAudio(long cpuCycle)
+{
+    // 1. 前回同期からの経過サイクルを計算
+    long delta = cpuCycle - m_LastSyncCycle;
+    if (delta <= 0) 
+    {
+        m_LastSyncCycle = cpuCycle;
+        return;
+    }
+
+    // 2. 未処理のサイクルとして蓄積
+    m_AccumulatedCycles += (double)delta;
+    
+    // --- 【重要】フレームカウンタ（240Hz/192Hz）の同期 ---
+    // 音量減衰やスイープを機能させるため、経過時間分だけカウンタを進めます
+    m_FrameSeqAccumulator += (double)delta;
+    double cyclesPer240Hz = NesCPU.CPU_CLOCK / 240.0;
+    while (m_FrameSeqAccumulator >= cyclesPer240Hz)
+    {
+        m_RegData[1].CounterFunc(); // 240Hzごとの音量変化などを実行
+        m_FrameSeqAccumulator -= cyclesPer240Hz;
+    }
+
+    // ノイズやDPCMの内部状態（乱数等）を更新
+    m_RegData[1].OtherCounterFunc((float)delta);
+    
+    // イベント（レジスタ書き込み）を現在のサイクルまで実行反映させる
+    m_RegData[1].GetEventQue((float)cpuCycle);
+
+    m_LastSyncCycle = cpuCycle;
+
+    // 3. サンプル生成
+    double cyclesPerSample = NesCPU.CPU_CLOCK / SAMPLING_RATE;
+    int safetyCounter = 0;
+    
+    while (m_AccumulatedCycles >= cyclesPerSample)
+    {
+        // 演奏用データ (m_RegData[1]) から各チャンネルの音を取得
+        // ※メソッド名の綴りミス「TRIANGRE」に注意して修正しました
+        float s0 = m_RegData[1].RenderWaveSQUARE(0);    // 矩形波1
+        float s1 = m_RegData[1].RenderWaveSQUARE(1);    // 矩形波2
+        float s2 = m_RegData[1].RenderWaveTRIANGRE();   // 三角波 (REに修正)
+        float s3 = m_RegData[1].RenderWaveNOISE();      // ノイズ
+        float s4 = m_RegData[1].RenderDPCM();           // DPCM
+
+        // マスターミックス
+        float finalSample = (s0 + s1 + s2 + s3 + s4) * 0.2f;
+
+        m_AudioOutBuffer.Enqueue(finalSample);
+
+        m_AccumulatedCycles -= cyclesPerSample;
+        if (++safetyCounter > 1000) break;
+    }
+}
+
+	public void ResetFrameSync()
+	{
+	    // 次のフレームの SyncAudio が 0 から計算を始められるようにする
+	    m_LastSyncCycle = 0;
+	}
 }
