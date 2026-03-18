@@ -388,8 +388,8 @@ public class NesCPU
 		get { return m_IrqReq; }
 		set { m_IrqReq = value; }
 	}
-
-
+	public bool				m_ApuIrqReq = false;	// フレームカウンタによるIRQ
+	public bool				m_DpcmIrqReq = false;	// DPCM再生終了によるIRQ
 
 	public void Init( NesMain _nes , NesPPU _ppu , NesAPU _apu )
 	{
@@ -596,6 +596,11 @@ public class NesCPU
 
 			return value;
 		}
+		else if( addr == REG_APUCTRL )
+		{
+			// APU の状態を返す
+			return m_APU.m_RegData[ 0 ].ReadStatus();
+		}
 		else if( addr == REG_JOYPAD1 )
 		{
 			int value = m_PadData[ 0 , G_PadReadNo[ 0 ] ];
@@ -612,7 +617,6 @@ public class NesCPU
 				G_PadReadNo[ 1 ] -= 1;
 			return (byte)value;
 		}
-
 		return m_Mem[ addr ];
 	}
 
