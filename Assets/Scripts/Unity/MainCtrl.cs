@@ -32,7 +32,7 @@ public class MainCtrl : MonoBehaviour
 
 
     private NesEmu m_NesEmu = null;
-
+	private bool m_IsLoading = false;
 
     private static MainCtrl _instance;
     public static MainCtrl instance
@@ -70,6 +70,9 @@ public class MainCtrl : MonoBehaviour
     }
     public void RomLoad(String ronName)
     {
+        if (m_IsLoading || m_NesEmu != null) return;
+
+    	m_IsLoading = true;
         RomExit(null);
         StartCoroutine(onClick(ronName));
 
@@ -112,33 +115,65 @@ public class MainCtrl : MonoBehaviour
 
     public IEnumerator onClick(String ronName)
     {
-        if (!Directory.Exists(NesDefine.ROM_PATH))
-            Directory.CreateDirectory(NesDefine.ROM_PATH);
-        if (!Directory.Exists(NesDefine.TMP_PATH))
-            Directory.CreateDirectory(NesDefine.TMP_PATH);
+string ext = Path.GetExtension(ronName).ToLower();
+        string loadFilePath = "";
 
+        if (ext == ".nes")
+        {
+            // nesファイルの場合：TMP_PATHにあるものとする
+            loadFilePath = Path.Combine(NesDefine.TMP_PATH, ronName);
+            
+            // もしTMPになければROMを探す（一応のセーフティ）
+            if (!File.Exists(loadFilePath) && File.Exists(Path.Combine(NesDefine.ROM_PATH, ronName)))
+            {
+                loadFilePath = Path.Combine(NesDefine.ROM_PATH, ronName);
+            }
+        }
+        else if (ext == ".zip")
+        {
+            // zipファイルの場合：ROM_PATHにあるものとする
+            string zipPath = Path.Combine(NesDefine.ROM_PATH, ronName);
+
+            // ローカルになければダウンロード
+            if (!File.Exists(zipPath))
+            {
+                yield return StartCoroutine(Download(NesDefine.DOWNLOAD_URL, ronName, NesDefine.ROM_PATH));
+            }
+
+            // TMPを掃除して解凍
+            ClearTmpDirectory();
+            ICSharpCode.SharpZipLib.Zip.ZipConstants.DefaultCodePage = System.Text.Encoding.UTF8.CodePage;
+            DecompressFilesByCSharpZip(zipPath, NesDefine.TMP_PATH);
+
+            // 解凍されたnesファイルのパスを特定（zip名と同じnesファイルと仮定）
+            loadFilePath = Path.ChangeExtension(Path.Combine(NesDefine.TMP_PATH, ronName), ".nes");
+        }
+
+        // ロード実行
+        if (File.Exists(loadFilePath))
+        {
+            m_NesEmu = NesEmu.Load(this.gameObject);
+            m_NesEmu.Setup(loadFilePath);
+            MainCtrl.instance.m_FileViewArea.SetActive(false);
+        }
+        else
+        {
+            Debug.LogError("ROM file not found: " + loadFilePath);
+        }
+		m_IsLoading = false;
+        yield return null;
+    }
+
+// ファイル削除処理をメソッド化して整理
+    private void ClearTmpDirectory()
+    {
         string[] filePaths = Directory.GetFiles(NesDefine.TMP_PATH);
         foreach (string filePath in filePaths)
         {
             File.SetAttributes(filePath, FileAttributes.Normal);
             File.Delete(filePath);
         }
-
-        if (!File.Exists(NesDefine.ROM_PATH + "/" + ronName))
-        {
-            yield return StartCoroutine(Download(NesDefine.DOWNLOAD_URL, ronName, NesDefine.ROM_PATH));
-        }
-        ICSharpCode.SharpZipLib.Zip.ZipConstants.DefaultCodePage = System.Text.Encoding.UTF8.CodePage;
-        DecompressFilesByCSharpZip(NesDefine.ROM_PATH + "/" + ronName, NesDefine.TMP_PATH);
-
-        m_NesEmu = NesEmu.Load(this.gameObject);
-        string result = Path.ChangeExtension(NesDefine.TMP_PATH + "/" + ronName, ".nes");
-        m_NesEmu.Setup(result);
-
-        MainCtrl.instance.m_FileViewArea.SetActive(false);
-        yield return null;
     }
-
 
     //================================================
     //	@brief	

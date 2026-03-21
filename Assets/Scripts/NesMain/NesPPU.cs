@@ -51,8 +51,8 @@ using System.Collections.Generic;
 public class NesPPU
 {
 	// --- デバッグフィルタフラグ ---
-	public bool m_DebugBgFilter = true;	// BGを視覚化するためのフラグ
-	public bool m_DebugSprFilter = true;	// スプライトを視覚化するためのフラグ
+	public bool m_DebugBgFilter = false;	// BGを視覚化するためのフラグ
+	public bool m_DebugSprFilter = false;	// スプライトを視覚化するためのフラグ
 	public byte[] m_DebugTag = new byte[(256 + 16) * (256 + 32)]; // フィルム描画用タグ
 
 	private byte[]			m_Mem = new byte[ 0x10000 ];						// PPUの内容 

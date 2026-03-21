@@ -116,6 +116,11 @@ public class NesEmu : MonoBehaviour
 	//================================================
 	private void Update()
 	{
+// m_NesMain または必要なコンポーネントが null なら何もしない
+    if (m_NesMain == null || m_NesMain.m_CPU == null) 
+    {
+        return; 
+    }
         // ヘッドフォン付けたら変わることあるんだよね…
         NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
 

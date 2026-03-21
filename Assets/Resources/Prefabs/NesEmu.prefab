@@ -10,7 +10,6 @@ GameObject:
   m_Component:
   - component: {fileID: 9180538898095458335}
   - component: {fileID: 6796753691691730548}
-  - component: {fileID: -8290733288592786569}
   - component: {fileID: -6000428156223325134}
   m_Layer: 0
   m_Name: NesEmu
@@ -26,12 +25,13 @@ Transform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2600883427543790891}
+  serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 512, y: 512, z: 1}
+  m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &6796753691691730548
 MonoBehaviour:
@@ -48,14 +48,8 @@ MonoBehaviour:
   m_RomName: Akumajou Densetsu (J)
   m_MapperNum: 
   m_TimeScale: 1
---- !u!81 &-8290733288592786569
-AudioListener:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2600883427543790891}
-  m_Enabled: 1
+  m_ChrDebugTex: {fileID: 0}
+  m_VramDebugTex: {fileID: 0}
 --- !u!82 &-6000428156223325134
 AudioSource:
   m_ObjectHideFlags: 0
@@ -66,7 +60,8 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
-  m_audioClip: {fileID: 8300000, guid: 9304bd42e33a7d449a0c7711d7bb1e49, type: 3}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: 9304bd42e33a7d449a0c7711d7bb1e49, type: 3}
   m_PlayOnAwake: 1
   m_Volume: 1
   m_Pitch: 1

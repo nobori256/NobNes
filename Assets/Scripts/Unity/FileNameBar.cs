@@ -10,6 +10,10 @@ public class FileNameBar : MonoBehaviour
 {
     [SerializeField]
 	private Text m_Text = null;
+	[SerializeField]
+	private string m_PreLoadFile = "spr_sample00.nes";
+
+	private bool m_IsPreLoaded = false; // フラグを追加
 
     private string m_Id = "";
     public string id
@@ -35,6 +39,12 @@ public class FileNameBar : MonoBehaviour
         m_WorldPos = worldPos;
         m_Id = id;
         m_Text.text = fileName;
+
+		if (!m_IsPreLoaded && !string.IsNullOrEmpty(m_PreLoadFile))
+    	{
+    	    m_IsPreLoaded = true; // 実行済みにする
+        	MainCtrl.instance.RomLoad(m_PreLoadFile);
+    	}
         Update();
     }
 
