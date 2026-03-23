@@ -338,6 +338,7 @@ public class NesEmu : MonoBehaviour
 	//	@note	スレッドセーフにしておくこと 
 	// http://nakamura001.hatenablog.com/entry/20120724/1343148980
 	//================================================
+/*
 	void OnAudioFilterRead( float[] data , int channels )
 	{
 		if( m_NesMain == null || m_NesMain.m_APU == null )
@@ -365,7 +366,40 @@ public class NesEmu : MonoBehaviour
 			}
 		}
 	}
+*/
+// UnityのAudioSourceがついているオブジェクトに貼るスクリプト内
+void OnAudioFilterRead(float[] data, int channels)
+{
+ 		var apu = m_NesMain.m_APU;
 
+   // APUが初期化されていない場合は即リターン
+    if (apu == null || apu.m_RegData == null) return;
+
+    for (int i = 0; i < data.Length; i += channels)
+    {
+        float sample = 0;
+        
+        // キューから1サンプルずつ取り出す
+        if (apu.m_AudioOutBuffer.TryDequeue(out sample))
+        {
+            for (int j = 0; j < channels; j++)
+            {
+                data[i + j] = sample;
+            }
+        }
+        else
+        {
+            // ★重要：ここが「同じ音の断片」の原因！
+            // データが取れなかったら、そのインデックスを強制的に 0 にする。
+            // これをしないと、配列 data[] に残っている「一瞬前の音」がそのまま鳴ります。
+            for (int j = 0; j < channels; j++)
+            {
+                data[i + j] = 0.0f;
+            }
+        }
+    }
+    
+}
 	private float RenderSample( NesAPU.RegData regData,float timeCycles)
 	{
 		var exSound = m_NesMain.m_Mapper.SoundFunc(regData.m_EventCycles);

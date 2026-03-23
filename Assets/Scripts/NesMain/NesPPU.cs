@@ -721,7 +721,10 @@ public class NesPPU
 	public void PPU_MakeLineBuff()
 	{
 		// 論理演算が難解すぎ　それとloopyさんありがとう 
-	    LOOPY_SCANLINE_START();
+		// [補足] 実機では可視領域（0-239ライン）の間だけPPUの内部レジスタが更新されます。
+	    // 画面外（V-Blank中）での更新を抑制することで、ファンタジーゾーン等のサイクル管理タイトルの
+	    // フレーム開始時の基準座標（loopy_v）が安定し、ガタつきが解消されます。
+        LOOPY_SCANLINE_START();
 
 		// @note	「0爆弾」について 
 		//	NESにはデフォルトではラスター割り込み機構は存在しません。
@@ -764,16 +767,11 @@ public class NesPPU
 		//		This also applies to sprites that are underneathe the BG (via the 'Background Priority' SPR-RAM bit), though the above example wouldbe 'BG+Sprite'.
 		//		Also, D6 is cleared (set to 0) after each VBlank.
 
-		// NESの解像度は縦224(実際は240)なので、これ以上の描画は無駄である 
-		if( m_DrawLine < 240 )
+		// NESの解像度は縦224(当時の仕様)なので、これ以上の描画は無駄である 
+		if( m_DrawLine < ( 224 + 16 ) )
 		{
 			// $2001 (PPU制御レジスタ2) 
 			byte flag = m_CPU.Read08( NesCPU.REG_PPUCTRL2 );
-
-			// 残像対策: 描画前にラインバッファを0でクリアする
-			int drawBuffOffs = ( m_DrawLine + 16 ) * ( 256 + 16 );
-			Array.Clear( m_Crt256Bmp, drawBuffOffs, 256 + 16 );
-			Array.Clear( m_DebugTag, drawBuffOffs, 256 + 16 ); // デバッグタグもクリア
 
 			// 背景表示？ 
 			if( ( flag & NesCPU.REG_PPUCTRL2_BGENABLE ) != 0 )
@@ -782,9 +780,9 @@ public class NesPPU
 			// スプライト表示？ 
 			if( ( flag & NesCPU.REG_PPUCTRL2_SPRENABLE ) != 0 )
 				SprDraw();
-
-			LOOPY_NEXT_LINE();
 		}
+		// 次のラインへ進む準備（loopy_vのYインクリメント）
+		LOOPY_NEXT_LINE();
 
 		// 走査線更新 
 		m_DrawLine += 1;
@@ -792,74 +790,61 @@ public class NesPPU
 
 
 
-	//==========================================================================
-	//	@brief	該当走査線のBGを「1ライン分」描画します 
-	//==========================================================================
-	private unsafe void BgDraw()
+private void BgDraw()
 	{
-		int		cellH = ( m_CPU.loopy_v & 0x001F );						// 参照VramセルＸ位置 
-		int		cellV = ( m_CPU.loopy_v & 0x03E0 );						// 参照VramセルＹ位置 
-
-		// 描画先先頭 
-		int		addV = ( ( m_CPU.loopy_v & 0x7000 ) >> 12 ) << 3;		// Y方向への補正ドット 
-
-		// 参照オフセット 
+		int		cellH = ( m_CPU.loopy_v & 0x001F );
+		int		cellV = ( m_CPU.loopy_v & 0x03E0 );
+		int		addV = ( ( m_CPU.loopy_v & 0x7000 ) >> 12 ) << 3;
 		int		readBuffOffs = m_CPU.m_BgCellOffset;
+		int		drawBuffOffs = 8 - m_CPU.loopy_x + ( m_DrawLine + 16 ) * ( 256 + 16 );
+		bool	flag = ( ( m_CPU.Read08( NesCPU.REG_PPUCTRL2 ) & NesCPU.REG_PPUCTRL2_BGMASK ) != 0 )? true:false;
 
-		fixed( byte* pCrt = m_Crt256Bmp, pCell = m_Cell256Bmp, pTag = m_DebugTag )
+		// 描画1 (現在のネームテーブル)
+		int		attrOffs = m_ScrAttrMap[ ( m_CPU.loopy_v & 0x0c00 ) >> 10 ] + cellV;
+		for( int cnt=cellH ; cnt<32 ; cnt++ , drawBuffOffs+=8 )
 		{
-			// 描画先基準位置
-			int		lineStart = ( m_DrawLine + 16 ) * ( 256 + 16 );
-			// 描画オフセット (横スクロール位置 Loopy_x を加味)
-			byte*	pDest = pCrt + lineStart + ( 8 - m_CPU.loopy_x );
-			// デバッグ用タグの描画先ポインタ
-			byte*	pDebugDest = pTag + lineStart + ( 8 - m_CPU.loopy_x );
+			int	paletNo = m_AttrTmp[ attrOffs + cnt ].PaletNum;
+			int	nameNo = m_AttrTmp[ attrOffs + cnt ].NameNum;
+			if( m_PpuCashFlag[ readBuffOffs + nameNo ] == 0 ) MakeCellData08( readBuffOffs + nameNo );
 
-			bool	flag = ( ( m_CPU.Read08( NesCPU.REG_PPUCTRL2 ) & NesCPU.REG_PPUCTRL2_BGMASK ) != 0 );
-
-			// スクリーンデータを描画 (ミラーリングによる2画面分を考慮)
-			for( int i = 0; i < 2; i++ )
+			int		addPltt = ( paletNo << 4 ) + 64;
+			int		cellOffset = ( nameNo + readBuffOffs ) * 64 + addV;
+			for( int dotX=0 ; dotX<8 ; dotX++ )
 			{
-				int		nameTableIdx = ( ( m_CPU.loopy_v & 0x0c00 ) >> 10 ) ^ i;
-				int		attrBase = m_ScrAttrMap[ nameTableIdx ] + cellV;
-				int		sX = ( i == 0 ) ? cellH : 0;
-				int		eX = ( i == 0 ) ? 32 : cellH + ( m_CPU.loopy_x != 0 ? 1 : 0 );
+				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX ];
 
-				for( int cnt = sX; cnt < eX; cnt++ )
+				// 透明ドット(0)の時も 0 を代入して、前のフレームのゴミを消去する
+				if( ( col & 0x0F ) == 0 )
 				{
-					int	paletNo = m_AttrTmp[ attrBase + cnt ].PaletNum;				// 対象のパレット番号 
-					int	nameNo = m_AttrTmp[ attrBase + cnt ].NameNum;				// 対象のセル番号 
-
-					// キャッシュに乗っていない時は作成する 
-					if( m_PpuCashFlag[ readBuffOffs + nameNo ] == 0 )
-						MakeCellData08( readBuffOffs + nameNo );
-
-					int		addPltt = ( paletNo << 4 ) + 64;						// パレット番号補正 
-					byte*	pSrc = pCell + ( nameNo + readBuffOffs ) * 64 + addV;		// 参照元位置 
-
-					// --- BGセルの透明チェック ---
-					bool isFullyTransparent = true;
-					for (int checkX = 0; checkX < 8; checkX++) if (pSrc[checkX] != 0) { isFullyTransparent = false; break; }
-
-					for( int dotX = 0; dotX < 8; dotX++ )
-					{
-						// BGセルのこのラインに中身がある場合のみタグを立てる
-						if (!isFullyTransparent) pDebugDest[ dotX ] |= 0x80;
-
-						byte col = pSrc[ dotX ];
-						if( col != 0 )
-						{
-							// REG_PPUCTRL2_BGMASK フラグが0だった場合、左端8ドットは描画しない
-							int screenX = (int)( ( pDest + dotX ) - ( pCrt + lineStart + 8 ) );
-							if( flag || screenX >= 8 )
-							{
-								pDest[ dotX ] = (byte)( col + addPltt );
-							}
-						}
-					}
-					pDest += 8;
-					pDebugDest += 8; // デバッグポインタも同期して進める
+					m_Crt256Bmp[ drawBuffOffs + dotX ] = 0;
 				}
+				else
+				{
+					// 左端クリップ処理
+					if( !flag && ( ( ( drawBuffOffs % ( 256 + 16 ) ) + dotX ) <= 16 ) )
+						m_Crt256Bmp[ drawBuffOffs + dotX ] = 0;
+					else
+						m_Crt256Bmp[ drawBuffOffs + dotX ] = (byte)( col + addPltt );
+				}
+			}
+		}
+
+		// 描画2 (隣のネームテーブル)
+		attrOffs = m_ScrAttrMap[ ( ( m_CPU.loopy_v & 0x0c00 ) >> 10 ) ^ 1 ] + cellV;
+		if( m_CPU.loopy_x != 0 ) cellH += 1;
+		for( int cnt=0 ; cnt<cellH ; cnt++ , drawBuffOffs+=8 )
+		{
+			int	paletNo = m_AttrTmp[ attrOffs + cnt ].PaletNum;
+			int	nameNo = m_AttrTmp[ attrOffs + cnt ].NameNum;
+			if( m_PpuCashFlag[ readBuffOffs + nameNo ] == 0 ) MakeCellData08( readBuffOffs + nameNo );
+
+			int		addPltt = ( paletNo << 4 ) + 64;
+			int		cellOffset = (nameNo + readBuffOffs )* 64 + addV;
+			for( int dotX=0 ; dotX<8 ; dotX++ )
+			{
+				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX ];
+				// 透明ドットの上書き消去
+				m_Crt256Bmp[ drawBuffOffs + dotX ] = ( ( col & 0x0F ) == 0 ) ? (byte)0 : (byte)( col + addPltt );
 			}
 		}
 	}
@@ -1059,4 +1044,5 @@ public class NesPPU
 		ClearCellCashFlag();
 	}
 }
+
 
