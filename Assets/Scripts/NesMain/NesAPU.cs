@@ -1837,12 +1837,11 @@ public void Set_4003( int channelNum )
 
 			float exSound = 0;
 			if (m_NES.m_Mapper != null) {
-//				exSound = m_NES.m_Mapper.SoundFunc((float)cpuCycle);
+				exSound = m_NES.m_Mapper.SoundFunc((float)cpuCycle);
 			}
 
 			// 合成
-//			float mixed = (s0 + s1) * 0.35f + (s2 * 0.4f) + (s3 * 0.3f) + (s4 * 0.4f) + (exSound * 0.4f);
-			float mixed = s0;
+			float mixed = (s0 + s1) * 0.35f + (s2 * 0.4f) + (s3 * 0.3f) + (s4 * 0.4f) + (exSound * 0.4f);
 			
 			// バッファ投入
 			m_AudioOutBuffer.Enqueue(mixed * 0.15f);
