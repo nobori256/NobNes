@@ -3506,7 +3506,11 @@ public class NesCPU
 		// フレーム終了処理 ---
 		m_Frame++;
 		m_APU.SyncAudio( CPU_CYCLE ); // 最後の余りを同期
-		m_APU.m_RegData[ 1 ].m_EventCycles = 0;
+
+		// マッパー側の「未処理イベント」を強制適用する
+	    m_NES.m_Mapper.VSyncEnd(CPU_CYCLE);
+
+    	m_APU.m_RegData[ 1 ].m_EventCycles = 0;
 		m_NES.m_Mapper.VSyncEnd( CPU_CYCLE );
 
 		return( m_Error == 0 ) ? false : true;

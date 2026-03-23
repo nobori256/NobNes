@@ -247,31 +247,36 @@ int period = ((m_Reg40XX[channelNum * 4 + 2] & 0x0F) << 8) | m_Reg40XX[channelNu
 	//================================================
 	//	@brief	経過時間からキューを取得する 
 	//================================================
-	public void GetEventQue( float Cycles )
+	public void GetEventQue(float Cycles)
 	{
-	lock( m_Lock )
-    {
-        try
-        {
-            while( m_EventQue.Count > 0 )
-            {
-                // ここで判定：今のサイクルより未来のイベントなら抜ける
-                if( Cycles < m_EventQue[ 0 ].Cycles )
-                    break;
+	    lock (m_Lock)
+	    {
+	        try
+	        {
+	            while (m_EventQue.Count > 0)
+	            {
+	                // 現在のサイクルが 0 に近い場合（新フレーム開始直後）、
+	                // キューに古いフレームの大きな値が残っていたら、それを「古いイベント」として処理するか破棄する必要がある
+	                if (Cycles < m_EventQue[0].Cycles)
+	                {
+	                    // もしサイクル差が1フレーム分以上あるなら、それは古いフレームの遺物なので実行してしまう
+	                    if (m_EventQue[0].Cycles - Cycles > 30000) 
+	                    {
+	                         // 実行して削除
+	                         Write(m_EventQue[0].Reg, m_EventQue[0].Value);
+	                         m_EventQue.RemoveAt(0);
+	                         continue;
+	                    }
+	                    break;
+	                }
 
-                Write( m_EventQue[ 0 ].Reg , m_EventQue[ 0 ].Value );
-                
-                // ★【削除】以下の3行を消す（これが音程停止の原因）
-                // if( m_EventQue[ 0 ].Reg == 0xFF )
-                //     Cycles = 0; 
-                
-                m_EventQue.RemoveAt( 0 );
-            }
-        }
-        catch( System.Exception ex ) { /* ... */ }
-    }
+	                Write(m_EventQue[0].Reg, m_EventQue[0].Value);
+	                m_EventQue.RemoveAt(0);
+	            }
+	        }
+	        catch (System.Exception ex) { }
+	    }
 	}
-
 
 	//================================================
 	//	@brief	イベントキューにイベントを追加する 
@@ -512,14 +517,18 @@ NesAPU.ChannelData cd = m_ChannelData[2];
 	//	@brief	VSync終了時にコールされる 
 	//	@return	CPUサイクル値 
 	//================================================
-	public override void VSyncEnd( float Cycle )
+	public override void VSyncEnd(float Cycle)
 	{
-		lock( m_Lock )
-		{
-			m_EventQue.Clear();
-		}
+	    lock (m_Lock)
+	    {
+	        // 削除するのではなく、残っているイベントを現在のレジスタに最終反映させる
+	        while (m_EventQue.Count > 0)
+	        {
+	            Write(m_EventQue[0].Reg, m_EventQue[0].Value);
+	            m_EventQue.RemoveAt(0);
+	        }
+	    }
 	}
-
 
 
 	//================================================
