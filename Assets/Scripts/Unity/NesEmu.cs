@@ -129,8 +129,6 @@ public class NesEmu : MonoBehaviour
 		if( m_TimeScale == 0 )
 			m_TimeScale = 1.0f;
 
-=======
->>>>>>> サウンドのキュー方式を変更
 		// パッド情報を読み込み、CPUに設定する 
 		PadRead();
 
@@ -557,29 +555,30 @@ public class NesEmu : MonoBehaviour
 		}
 
 
-	// --- 現在の表示範囲（カメラ枠）を描画 ---
-	// loopy_v から現在のスクロール座標を取得
-	// bit 0-4: coarse X, bit 5-9: coarse Y, bit 10-11: nametable, bit 12-14: fine Y
-	int scrollX = ((cpu.loopy_v & 0x001F) << 3) | (cpu.loopy_x & 0x07);
-	int scrollY = ((cpu.loopy_v & 0x03E0) >> 2) | ((cpu.loopy_v & 0x7000) >> 12);
-	
-	// ネームテーブルのベース位置を加算
-	if ((cpu.loopy_v & 0x0400) != 0) scrollX += 256;
-	if ((cpu.loopy_v & 0x0800) != 0) scrollY += 240;
+		// --- 現在の表示範囲（カメラ枠）を描画 ---
+		// loopy_v から現在のスクロール座標を取得
+		// bit 0-4: coarse X, bit 5-9: coarse Y, bit 10-11: nametable, bit 12-14: fine Y
+		int scrollX = ((cpu.loopy_v & 0x001F) << 3) | (cpu.loopy_x & 0x07);
+		int scrollY = ((cpu.loopy_v & 0x03E0) >> 2) | ((cpu.loopy_v & 0x7000) >> 12);
+		
+		// ネームテーブルのベース位置を加算
+		if ((cpu.loopy_v & 0x0400) != 0) scrollX += 256;
+		if ((cpu.loopy_v & 0x0800) != 0) scrollY += 240;
 
-	// 赤い枠線を描画（簡易的な矩形描画）
-	for (int w = 0; w < 256; w++) {
-		DrawDebugPixel(scrollX + w, scrollY, new Color32(255, 0, 0, 255));		   // 上辺
-		DrawDebugPixel(scrollX + w, scrollY + 239, new Color32(255, 0, 0, 255));	 // 下辺
-	}
-	for (int h = 0; h < 240; h++) {
-		DrawDebugPixel(scrollX, scrollY + h, new Color32(255, 0, 0, 255));		   // 左辺
-		DrawDebugPixel(scrollX + 255, scrollY + h, new Color32(255, 0, 0, 255));	 // 右辺
-	}
+		// 赤い枠線を描画（簡易的な矩形描画）
+		for (int w = 0; w < 256; w++) {
+			DrawDebugPixel(scrollX + w, scrollY, new Color32(255, 0, 0, 255));		   // 上辺
+			DrawDebugPixel(scrollX + w, scrollY + 239, new Color32(255, 0, 0, 255));	 // 下辺
+		}
+		for (int h = 0; h < 240; h++) {
+			DrawDebugPixel(scrollX, scrollY + h, new Color32(255, 0, 0, 255));		   // 左辺
+			DrawDebugPixel(scrollX + 255, scrollY + h, new Color32(255, 0, 0, 255));	 // 右辺
+		}
 		m_VramDebugTex.SetPixels32(m_VramPixels);
 
 		m_VramDebugTex.Apply();
 	}
+
 	private void DrawDebugPixel(int x, int y, Color32 col) {
 		// VRAM空間（512x480）からはみ出さないようにラッピング処理
 		x %= 512;

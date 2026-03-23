@@ -3466,7 +3466,7 @@ public class NesCPU
 					break;
 				}
 
-				if( ( CPU_CYCLE - m_APU.m_LastSyncCycle) >= 512 )
+				if( ( CPU_CYCLE - m_APU.m_LastSyncCycle) >= 128 )
 					m_APU.SyncAudio( CPU_CYCLE );
 				m_NES.m_Mapper.Cycle( CPU_CYCLE - oldSycleCmd );
 
