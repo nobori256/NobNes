@@ -1,6 +1,7 @@
 ﻿//==========================================================================
 // Ver0.1
 //==========================================================================
+using UnityEngine;
 using System;
 using System.Collections;
 using System.IO;
@@ -110,16 +111,23 @@ public class NesMain
 	//	@brief	メインルーチン 
 	//			パッドの読み込みとCPU/PPU/APUの1フレーム実行のみです 
 	//==========================================================================
-	public bool Update( double timeScale )
+	public bool Update()
 	{
-		m_TimeScale = (float)timeScale;
+		NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
+		var apu = m_APU;
+		int loopCount = 0;
 
-		return(m_CPU.Run());
-//		m_PPU.Run();
-//		m_APU.Run();
-
+//		while (apu.m_AudioOutBuffer.Count < 1000 && loopCount < 8)
+		{
+			// 1フレーム分実行（この中で PPU描画、APU音生成が行われる）
+			if (m_CPU.Run()) 
+			{
+				// エラーが発生した場合は終了処理へ
+				MainCtrl.instance.RomExit(m_ErrorResult);
+				return true; 
+			}
+			loopCount++;
+   		}
+		return false;
 	}
-
-
-
 }
