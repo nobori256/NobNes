@@ -394,7 +394,8 @@ void OnAudioFilterRead(float[] data, int channels)
             // これをしないと、配列 data[] に残っている「一瞬前の音」がそのまま鳴ります。
             for (int j = 0; j < channels; j++)
             {
-                data[i + j] = 0.0f;
+				for( int c = 0 ; c < channels ; c++ )
+					data[ i + c ] = 0.0f;
             }
         }
     }

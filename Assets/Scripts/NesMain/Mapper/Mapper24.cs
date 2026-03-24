@@ -457,7 +457,7 @@ public class Mapper24 : NesMapper
 
 		// 鋸波（Saw）はレンジが広い（5bit）ため、矩形波（4bit）より少し音量を大きくしないと「あの重厚感」が出ない
 		// 鋸波(s2)を少し強めに混ぜ、全体を /3 ではなく固定値で割って音圧を稼ぐ
-		return (s0 + s1 + ( s2 * 2.0f ) ) / 2.0f;
+		return (s0 + s1 + s2 ) / 2.0f;
 
 	}
 
@@ -474,7 +474,7 @@ public class Mapper24 : NesMapper
 		if( !cd.KeyOn ) return 0;
 
 		int index = (int)( cd.PulseIndex ) & 0x1f;
-		float sample = T_SQUARE_WAVE[ cd.Pulse , index ] * cd.Volume;
+		float sample = ( T_SQUARE_WAVE[ cd.Pulse , index ] - 0.5f ) * cd.Volume;
 
 		cd.PulseIndex += cd.PulseSkip;
 		if( cd.PulseIndex >= 32.0f ) cd.PulseIndex -= 32.0f;
@@ -490,13 +490,13 @@ public class Mapper24 : NesMapper
 	//================================================
 	public float RenderWaveSAW()
 	{
-NesAPU.ChannelData cd = m_ChannelData[2];
+		NesAPU.ChannelData cd = m_ChannelData[2];
     if (!cd.KeyOn) return 0;
 
     int index = (int)(cd.PulseIndex) & 0x1F;
     
     // 鋸波テーブルから取得
-    float sample = T_SQUARE_WAVE[9, index] * cd.Volume;
+    float sample = ( T_SQUARE_WAVE[9, index] - 0.5f ) * cd.Volume;
 
     // ★ 対策1: 鋸波を 2.0f 倍以上に増幅する
     // (矩形波は 0 or 1 ですが、鋸波は階段状なので平均エネルギーが低いため)
@@ -505,7 +505,7 @@ NesAPU.ChannelData cd = m_ChannelData[2];
     cd.PulseIndex += cd.PulseSkip;
     if (cd.PulseIndex >= 32.0f) cd.PulseIndex -= 32.0f;
 
-    return sample;
+    return sample * 1.5f;
 	}
 
 
