@@ -1967,7 +1967,7 @@ public RegData m_RegData;
 			}
 
 			// 合成してバッファへ（音量 0.15f で調整）
-			float mixed = ( s0 + s1 + s2 + ( s3 * 0.25f) + s4 + s_ext ) * 0.15f;
+			float mixed = ( s0 + s1 + ( s2 * 2.5f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
 			m_AudioOutBuffer.Enqueue( mixed );
 
 			m_AccumulatedCycles -= cyclesPerSample;
