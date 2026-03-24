@@ -151,21 +151,20 @@ public class Mapper24 : NesMapper
 	//================================================
 	public void Write( ushort Reg , byte value )
 	{
+		// アドレスからチャンネル番号(0-2)を算出
+		int channelNum = ( ( Reg >> 12 ) & 0x03 ) - 1;
+
+		// 制御レジスタ $9003 (VRC6全体の周波数シフト等) の処理
 		if( Reg == 0x9003 )
 		{
 			m_Reg40XX[ 3 ] = value;
 			return;
 		}
-		if( Reg == 0x00FF )
-		{
+
+		if( channelNum < 0 || channelNum > 2 )
 			return;
-		}
 
-		byte reg = (byte)( Reg & 0x03 );
-		int		channelNum = ( ( Reg >> 12 ) & 0x3 ) - 1;
-
-		if (channelNum < 0 || channelNum > 2) return;
-
+		byte reg = ( byte )( Reg & 0x03 );
 		m_Reg40XX[ channelNum * 4 + reg ] = value;
 
 		switch( reg )
@@ -181,18 +180,18 @@ public class Mapper24 : NesMapper
 			{
 				if (channelNum == 2)
 				{
-					// 鋸波ボリューム ($B000)
-					m_ChannelData[2].Volume = (float)(value & 0x3F) / 63.0f;
-					m_ChannelData[2].Pulse = 9;
+				// 鋸波ボリューム ($B000)
+					m_ChannelData[ 2 ].Volume = ( float )( value & 0x3F ) / 63.0f;
+					m_ChannelData[ 2 ].Pulse = 9;			// テーブルの9番目(鋸波)を指定
 				}
 				else
 				{
 					// 矩形波ボリューム ($9000, $A000)
-					m_ChannelData[channelNum].Volume = (float)(value & 0x0F) / 15.0f;
-					if ((value & 0x80) == 0)
-						m_ChannelData[channelNum].Pulse = (value & 0x70) >> 4;
+					m_ChannelData[ channelNum ].Volume = ( float )( value & 0x0F ) / 15.0f;
+					if( ( value & 0x80 ) == 0 )
+						m_ChannelData[ channelNum ].Pulse = ( value & 0x70 ) >> 4;
 					else
-						m_ChannelData[channelNum].Pulse = 8;
+						m_ChannelData[ channelNum ].Pulse = 8; // 100% Duty
 				}
 			}
 			break;
@@ -206,37 +205,34 @@ public class Mapper24 : NesMapper
 			case 0x0001:	// 周波数下位
 			case 0x0002:	// 周波数上位・有効フラグ
 			{
-int period = ((m_Reg40XX[channelNum * 4 + 2] & 0x0F) << 8) | m_Reg40XX[channelNum * 4 + 1];
+				int period = ( ( m_Reg40XX[ channelNum * 4 + 2 ] & 0x0F ) << 8 ) | m_Reg40XX[ channelNum * 4 + 1 ];
 
-            // シフト反映
-            if ((m_Reg40XX[3] & 0x02) != 0) period >>= 4;
-            else if ((m_Reg40XX[3] & 0x04) != 0) period >>= 8;
+				// $9003 の設定による全体シフト反映
+				if( ( m_Reg40XX[ 3 ] & 0x02 ) != 0 ) period >>= 4;
+				else if( ( m_Reg40XX[ 3 ] & 0x04 ) != 0 ) period >>= 8;
 
-            m_ChannelData[channelNum].Freq = period;
+				m_ChannelData[ channelNum ].Freq = period;
 
-            // --- 音階修正のポイント ---
-            // 本体の矩形波 (APU) は CPU_CLOCK / (16 * (period + 1)) です。
-            // あなたの T_SQUARE_WAVE は 32要素なので、1周期を32分割して進める必要があります。
+				float freqHz = 0;
+				if( channelNum == 2 )
+				{
+					// 鋸波: 1周期 = 14 * (period + 1) クロック
+					freqHz = ( float )NesCPU.CPU_CLOCK / ( 14.0f * ( period + 1 ) );
+				}
+				else
+				{
+					// 矩形波: 1周期 = 16 * (period + 1) クロック
+					freqHz = ( float )NesCPU.CPU_CLOCK / ( 16.0f * ( period + 1 ) );
+				}
 
-            float freqHz = 0;
-            if (channelNum == 2) {
-                // 鋸波 (Sawtooth): 実機は 14クロックで1ステップ進む (1周期 = 14 * 7 = 98クロック)
-                // ただし、テーブルが32要素なら、それに合わせた係数にする必要があります。
-                // 1周期を 14 * (period + 1) と定義します。
-                freqHz = (float)NesCPU.CPU_CLOCK / (14.0f * (period + 1));
-            } else {
-                // 矩形波 (Square): 1周期 = 16 * (period + 1)
-                freqHz = (float)NesCPU.CPU_CLOCK / (16.0f * (period + 1));
-            }
+				m_ChannelData[ channelNum ].PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
 
-            // 1サンプルあたり、32要素のテーブルをどれだけ進むか (PulseSkip)
-            // この 32.0f がテーブルサイズと一致していることが絶対条件です。
-            m_ChannelData[channelNum].PulseSkip = (32.0f * freqHz) / NesAPU.SAMPLING_RATE;
-
-            if (reg == 0x0002) {
-                m_ChannelData[channelNum].KeyOn = ((value & 0x80) != 0);
-                if (!m_ChannelData[channelNum].KeyOn) m_ChannelData[channelNum].PulseIndex = 0;
-            }
+				if( reg == 0x0002 )
+				{
+					m_ChannelData[ channelNum ].KeyOn = ( ( value & 0x80 ) != 0 );
+					if( !m_ChannelData[ channelNum ].KeyOn )
+						m_ChannelData[ channelNum ].PulseIndex = 0;
+				}
 			}
 			break;
 		}
@@ -455,13 +451,14 @@ int period = ((m_Reg40XX[channelNum * 4 + 2] & 0x0F) << 8) | m_Reg40XX[channelNu
 	{
 		GetEventQue( Cycle );
 
-		float s0 = RenderWaveSQUARE( 0 ); // 拡張矩形波1
-		float s1 = RenderWaveSQUARE( 1 ); // 拡張矩形波2
-		float s2 = RenderWaveSAW();	  // 鋸波
+		float s0 = RenderWaveSQUARE( 0 );	// 拡張矩形波1
+		float s1 = RenderWaveSQUARE( 1 );	// 拡張矩形波2
+		float s2 = RenderWaveSAW();	  		// 鋸波
 
+		// 鋸波（Saw）はレンジが広い（5bit）ため、矩形波（4bit）より少し音量を大きくしないと「あの重厚感」が出ない
 		// 鋸波(s2)を少し強めに混ぜ、全体を /3 ではなく固定値で割って音圧を稼ぐ
-		// 鋸波（Saw）はレンジが広い（5bit）ため、矩形波（4bit）より少し音量を大きくしないと「あの重厚感」が出まおない
 		return (s0 + s1 + s2 ) / 2.0f;
+
 	}
 
 
@@ -519,15 +516,7 @@ NesAPU.ChannelData cd = m_ChannelData[2];
 	//================================================
 	public override void VSyncEnd(float Cycle)
 	{
-	    lock (m_Lock)
-	    {
-	        // 削除するのではなく、残っているイベントを現在のレジスタに最終反映させる
-	        while (m_EventQue.Count > 0)
-	        {
-	            Write(m_EventQue[0].Reg, m_EventQue[0].Value);
-	            m_EventQue.RemoveAt(0);
-	        }
-	    }
+		GetEventQue( Cycle );
 	}
 
 

@@ -765,7 +765,7 @@ public class NesCPU
 
 		else if( ( ( addr >= 0x4000 ) && ( addr <= 0x4013 ) ) || ( addr == 0x4015 ) || ( addr == 0x4017 ) )
 		{
-			m_APU.AddEvent( CPU_CYCLE , addr , value );
+			m_APU.Write( addr, value );
 		}
 
 		// スプライトＤＭＡ 
