@@ -32,7 +32,7 @@ public class MainCtrl : MonoBehaviour
 
 
     private NesEmu m_NesEmu = null;
-	private bool m_IsLoading = false;
+//	private bool m_IsLoading = false;
 
     private static MainCtrl _instance;
     public static MainCtrl instance
@@ -70,9 +70,9 @@ public class MainCtrl : MonoBehaviour
     }
     public void RomLoad(String ronName)
     {
-        if (m_IsLoading || m_NesEmu != null) return;
+ //       if (m_IsLoading || m_NesEmu != null) return;
 
-    	m_IsLoading = true;
+//    	m_IsLoading = true;
         RomExit(null);
         StartCoroutine(onClick(ronName));
 
@@ -160,7 +160,7 @@ string ext = Path.GetExtension(ronName).ToLower();
         {
             Debug.LogError("ROM file not found: " + loadFilePath);
         }
-		m_IsLoading = false;
+//		m_IsLoading = false;
         yield return null;
     }
 
