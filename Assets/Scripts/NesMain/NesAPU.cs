@@ -1710,7 +1710,7 @@ public class NesAPU
 	//==========================================================================
 	public void SyncAudio( long cpuCycle )
 	{
-		if( m_CPU == null || m_RegData == null )
+if( m_CPU == null || m_RegData == null )
 			return;
 
 		// サイクル巻き戻り対策
@@ -1731,7 +1731,6 @@ public class NesAPU
 
 		while( m_FrameSeqAccumulator >= cyclesPer240Hz )
 		{
-			// 指定タイミング（240Hz）で各カウンタを更新
 			m_RegData.CounterFunc();
 			m_FrameSeqAccumulator -= cyclesPer240Hz;
 		}
@@ -1739,6 +1738,9 @@ public class NesAPU
 		// 2. サンプル生成（48kHz）の同期
 		m_AccumulatedCycles += ( double )delta;
 		double cyclesPerSample = 1789772.5 / ( double )SAMPLING_RATE;
+
+		// ★追加：このSyncAudio開始時点のサイクルを保持
+		double currentLogicalCycle = (double)m_LastSyncCycle;
 
 		while( m_AccumulatedCycles >= cyclesPerSample )
 		{
@@ -1761,8 +1763,9 @@ public class NesAPU
 			float mixed = ( ( s0 * 1.5f ) + ( s1 + 1.5f ) + ( s2 * 1.25f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
 
 			m_AudioOutBuffer.Enqueue( mixed );
-			m_AccumulatedCycles -= cyclesPerSample;
-		}
+m_AccumulatedCycles -= cyclesPerSample;
+			currentLogicalCycle += cyclesPerSample; // ★論理時間を1サンプル分進める
+					}
 
 		m_LastSyncCycle = cpuCycle;
 	}
