@@ -367,39 +367,41 @@ public class NesEmu : MonoBehaviour
 		}
 	}
 */
-// UnityのAudioSourceがついているオブジェクトに貼るスクリプト内
+private float m_LastSample = 0; // クラスのメンバ変数として保持
+private bool m_IsBuffering = true; // クラスメンバに追加
+
 void OnAudioFilterRead(float[] data, int channels)
 {
- 		var apu = m_NesMain.m_APU;
+	var apu = m_NesMain.m_APU;
+	if (apu == null || apu.m_RegData == null) return;
 
-   // APUが初期化されていない場合は即リターン
-    if (apu == null || apu.m_RegData == null) return;
+	// ★ダム機能：一定量溜まるまで再生を開始しない
+	if (m_IsBuffering)
+	{
+		if (apu.m_AudioOutBuffer.Count > 2048) m_IsBuffering = false;
+		else
+		{
+			for (int i = 0; i < data.Length; i++) data[i] = 0;
+			return;
+		}
+	}
 
-    for (int i = 0; i < data.Length; i += channels)
-    {
-        float sample = 0;
-        
-        // キューから1サンプルずつ取り出す
-        if (apu.m_AudioOutBuffer.TryDequeue(out sample))
-        {
-            for (int j = 0; j < channels; j++)
-            {
-                data[i + j] = sample;
-            }
-        }
-        else
-        {
-            // ★重要：ここが「同じ音の断片」の原因！
-            // データが取れなかったら、そのインデックスを強制的に 0 にする。
-            // これをしないと、配列 data[] に残っている「一瞬前の音」がそのまま鳴ります。
-            for (int j = 0; j < channels; j++)
-            {
-				for( int c = 0 ; c < channels ; c++ )
-					data[ i + c ] = 0.0f;
-            }
-        }
-    }
-    
+	for (int i = 0; i < data.Length; i += channels)
+	{
+		float sample = 0;
+		if (apu.m_AudioOutBuffer.TryDequeue(out sample))
+		{
+			m_LastSample = sample;
+		}
+		else
+		{
+			// 枯渇したら再度バッファリングモードへ
+			m_IsBuffering = true;
+			sample = m_LastSample;
+		}
+
+		for (int j = 0; j < channels; j++) data[i + j] = sample;
+	}
 }
 	private float RenderSample( NesAPU.RegData regData,float timeCycles)
 	{

@@ -195,7 +195,7 @@ public RegData m_RegData;
 	private	double					m_AccumulatedCycles = 0;
 	public	long					m_LastSyncCycle = 0;
 	private	double					m_FrameSeqAccumulator = 0;
-
+	private float					m_lowPassOut = 0;
 
 	//==========================================================================
 	// 波形テーブル 
@@ -443,6 +443,9 @@ public RegData m_RegData;
 
 		public	bool			LinearCounterEnable;
 		public	float			LinearCounter;
+		public float			m_prevTriangleSample = 0; // クラスメンバに追加
+		private float m_dcFilteredOut = 0;
+		private float m_prevMixed = 0;
 
 		// エンベロープ 
 		public	bool			EnvelopeEnable;
@@ -1675,7 +1678,7 @@ public RegData m_RegData;
 			if( ( channelData.Freq >= channelData.RangeMin ) && ( channelData.Freq <= channelData.RangeMax ) )
 			{
 				float vol = channelData.EnvelopeEnable ? (channelData.EnvelopeVolume / 15.0f) : channelData.Volume;
-				sample = T_SQUARE_WAVE[channelData.Pulse, index] * vol;
+				sample = ( T_SQUARE_WAVE[channelData.Pulse, index] - 0.5f ) * vol;
 			}
 
 			// 位相を進める
@@ -1693,21 +1696,33 @@ public RegData m_RegData;
 		public float RenderWaveTRIANGRE()
 		{
 			ChannelData channelData = m_ChannelData[(int)WaveType.TRIANGLE];
-			int index = (int)(channelData.PulseIndex) & 0x1f;
 
-			// 消音条件：長さカウンタ or 線形カウンタが0、または周波数が高すぎる(Freq < 2)
-			bool isSilence = (channelData.LinearCounter == 0) || (channelData.KeyOffCounter == 0) || (channelData.Freq < 2);
+			// 消音条件
+			bool isSilence = (channelData.LinearCounter == 0) || (channelData.KeyOffCounter == 0) || (channelData.Freq < 2) || !channelData.KeyOn;
 
-			float sample = T_SQUARE_WAVE[4, index]; // インデックスに基づいた現在の波形値
+			float fIndex = channelData.PulseIndex;
+			int i0 = (int)fIndex & 0x1f;
+			int i1 = (i0 + 1) & 0x1f;
+			float weight = fIndex - (int)fIndex;
 
-			if (channelData.KeyOn && !isSilence)
+			// 線形補間
+			float v0 = T_SQUARE_WAVE[4, i0] - 0.5f;
+			float v1 = T_SQUARE_WAVE[4, i1] - 0.5f;
+			float sample = v0 + (v1 - v0) * weight; 
+
+			if( !isSilence )
 			{
-				// 動作中のみ位相を進める
+				// 鳴っている間だけ位相を更新
 				channelData.PulseIndex += channelData.PulseSkip;
-				if (channelData.PulseIndex >= 32.0f) channelData.PulseIndex -= 32.0f;
+				if( channelData.PulseIndex >= 32.0f ) channelData.PulseIndex -= 32.0f;
+
+				// 現在の値を保存（停止時の維持用）
+				channelData.m_prevTriangleSample = sample;
 			}
-			// 停止中も sample を返し続ける（＝現在の電圧を維持）
-			return sample * channelData.Volume;
+
+			// 止まっていても「最後に鳴っていた時の値」を返し続ける
+			// これにより、キーオフ時の「0への急降下」によるノイズが物理的に発生しなくなります。
+			return channelData.m_prevTriangleSample;
 		}
 
 
@@ -1968,8 +1983,10 @@ public RegData m_RegData;
 
 			// 合成してバッファへ（音量 0.15f で調整）
 			float mixed = ( s0 + s1 + ( s2 * 2.5f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
-			m_AudioOutBuffer.Enqueue( mixed );
 
+			m_lowPassOut = ( m_lowPassOut * 0.1f ) + ( mixed * 0.9f );
+
+			m_AudioOutBuffer.Enqueue( mixed );
 			m_AccumulatedCycles -= cyclesPerSample;
 		}
 
