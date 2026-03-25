@@ -192,9 +192,10 @@ public RegData m_RegData;
 	public	ConcurrentQueue<float>	m_AudioOutBuffer = new ConcurrentQueue<float>();
 
 	// 前回の同期からの経過サイクルを保持
-	private	double					m_NextSampleTargetCycle = 0;
+	private	double					m_AccumulatedCycles = 0;
 	public	long					m_LastSyncCycle = 0;
 	private	double					m_FrameSeqAccumulator = 0;
+
 
 	//==========================================================================
 	// 波形テーブル 
@@ -442,7 +443,6 @@ public RegData m_RegData;
 
 		public	bool			LinearCounterEnable;
 		public	float			LinearCounter;
-		public	float			TriangleFadeVol = 0.0f;
 
 		// エンベロープ 
 		public	bool			EnvelopeEnable;
@@ -508,7 +508,7 @@ public RegData m_RegData;
 	public class RegData
 	{
 		// 各チャンネルのデータ 
-		public	List<ChannelData>		m_ChannelData = new List<ChannelData>();
+		private	List<ChannelData>		m_ChannelData = new List<ChannelData>();
 
 		// イベントキュー 
 		public 	List<EventQue>			m_EventQue = new List<EventQue>();
@@ -708,6 +708,9 @@ public RegData m_RegData;
 					m_ChannelData[2].Volume = 1.0f; // 三角波は音量固定だが、フラグとしてセット
 					m_ChannelData[2].Pulse = 4;	// 波形テーブルの三角波インデックスを指定
 					m_ChannelData[2].KeyOn = true; // チャンネルをアクティブにする
+
+					// ※注意：三角波は矩形波と異なり、書き込み時に位相（PulseIndex）をリセットしません。
+					// これにより、周波数が激しく変化しても滑らかなスラーがかかります。				}
 				}
 				break;
 
@@ -1173,7 +1176,7 @@ public RegData m_RegData;
 
 
 
-		//==========================================================================
+//==========================================================================
 		//	@brief	その他のカウンタ演算 (ノイス・DPCM 等)
 		//
 		//	・役割
@@ -1672,7 +1675,7 @@ public RegData m_RegData;
 			if( ( channelData.Freq >= channelData.RangeMin ) && ( channelData.Freq <= channelData.RangeMax ) )
 			{
 				float vol = channelData.EnvelopeEnable ? (channelData.EnvelopeVolume / 15.0f) : channelData.Volume;
-				sample = ( T_SQUARE_WAVE[channelData.Pulse, index] - 0.5f ) * vol;
+				sample = T_SQUARE_WAVE[channelData.Pulse, index] * vol;
 			}
 
 			// 位相を進める
@@ -1689,40 +1692,22 @@ public RegData m_RegData;
 		//================================================
 		public float RenderWaveTRIANGRE()
 		{
-			ChannelData channelData = m_ChannelData[ (int)WaveType.TRIANGLE ];
+			ChannelData channelData = m_ChannelData[(int)WaveType.TRIANGLE];
+			int index = (int)(channelData.PulseIndex) & 0x1f;
 
-			// $4015 でチャンネル自体が OFF にされたなら、完全に 0 を返す（直流成分を消す）
-			if( !channelData.KeyOn )
+			// 消音条件：長さカウンタ or 線形カウンタが0、または周波数が高すぎる(Freq < 2)
+			bool isSilence = (channelData.LinearCounter == 0) || (channelData.KeyOffCounter == 0) || (channelData.Freq < 2);
+
+			float sample = T_SQUARE_WAVE[4, index]; // インデックスに基づいた現在の波形値
+
+			if (channelData.KeyOn && !isSilence)
 			{
-				channelData.TriangleFadeVol = 0.0f;
-				return 0.0f;
-			}
-
-			// 消音条件（カウンタ終了、または周波数が低すぎる）
-			bool isStopping = ( channelData.LinearCounter == 0 ) || ( channelData.KeyOffCounter == 0 ) || ( channelData.Freq < 2 );
-
-			if( isStopping )
-				channelData.TriangleFadeVol = Math.Max( 0.0f , channelData.TriangleFadeVol - 0.01f );
-			else
-				channelData.TriangleFadeVol = Math.Min( 1.0f , channelData.TriangleFadeVol + 0.01f );
-
-			// フェードが完全に 0 なら、計算せずに抜ける
-			if( channelData.TriangleFadeVol <= 0.0f )
-				return 0.0f;
-
-			int index = ( int )( channelData.PulseIndex ) & 0x1f;
-
-			// センター寄せした波形値
-			float sample = ( T_SQUARE_WAVE[ 4 , index ] - 0.5f ) * channelData.Volume;
-
-			// 音が鳴っている間だけ位相を進める
-			if( !isStopping )
-			{
+				// 動作中のみ位相を進める
 				channelData.PulseIndex += channelData.PulseSkip;
-				if( channelData.PulseIndex >= 32.0f )
-					channelData.PulseIndex -= 32.0f;
+				if (channelData.PulseIndex >= 32.0f) channelData.PulseIndex -= 32.0f;
 			}
-			return sample;
+			// 停止中も sample を返し続ける（＝現在の電圧を維持）
+			return sample * channelData.Volume;
 		}
 
 
@@ -1749,37 +1734,37 @@ public RegData m_RegData;
 		//==========================================================================
 		public float RenderWaveNOISE()
 		{
-			ChannelData channelData = m_ChannelData[ 3 ];
+			ChannelData cd = m_ChannelData[ 3 ];
 
 			// 発音フラグまたは長さカウンタによる消音チェック
-			if( !channelData.KeyOn || channelData.KeyOffCounter <= 0 )
+			if( !cd.KeyOn || cd.KeyOffCounter <= 0 )
 				return 0.0f;
 
 			// ボリュームの決定
-			float volume = channelData.EnvelopeEnable ? ( float )channelData.EnvelopeVolume / 15.0f : channelData.Volume;
+			float volume = cd.EnvelopeEnable ? ( float )cd.EnvelopeVolume / 15.0f : cd.Volume;
 
 			// ---------------------------------------------------------
 			// ノイズカウンターの演算（位相更新）
 			// ---------------------------------------------------------
 			// PulseSkip = ( CPU_CLOCK / cd.Freq ) / SAMPLING_RATE
-			channelData.PulseIndex += channelData.PulseSkip;
+			cd.PulseIndex += cd.PulseSkip;
 
 			// 1サンプルの間にカウンタ周期が何回巡ったかを while で処理
 			// これにより、48kHzを超える高域ノイズも正しくサンプリングされる
-			while( channelData.PulseIndex >= 1.0f )
+			while( cd.PulseIndex >= 1.0f )
 			{
 				// シフトレジスタ（LFSR）の更新
-				int tap = ( channelData.Ch4Type ) ? 6 : 1;
-				int feedback = ( ( channelData.Ch4ShiftReg >> 0 ) ^ ( channelData.Ch4ShiftReg >> tap ) ) & 0x01;
+				int tap = ( cd.Ch4Type ) ? 6 : 1;
+				int feedback = ( ( cd.Ch4ShiftReg >> 0 ) ^ ( cd.Ch4ShiftReg >> tap ) ) & 0x01;
 
 				// 15bit幅でシフト（実機通り bit0 と bit1 または bit6 を XOR して bit14 へ）
-				channelData.Ch4ShiftReg = (ushort)( ( channelData.Ch4ShiftReg >> 1 ) | ( feedback << 14 ) );
+				cd.Ch4ShiftReg = (ushort)( ( cd.Ch4ShiftReg >> 1 ) | ( feedback << 14 ) );
 
-				channelData.PulseIndex -= 1.0f;
+				cd.PulseIndex -= 1.0f;
 			}
 
 			// 出力レベルの決定（実機は bit0 が 0 なら音あり、1 なら無音）
-			return ( ( channelData.Ch4ShiftReg & 0x01 ) == 0 ) ? volume : -volume;
+			return ( ( cd.Ch4ShiftReg & 0x01 ) == 0 ) ? volume : -volume;
 		}
 
 
@@ -1858,7 +1843,7 @@ public RegData m_RegData;
 			}
 
 			// DPCM は 0-127 の範囲なので、0.0-1.0f に正規化して返す
-			return ( float )( cd.DPCMVolume - 64 ) / 127.0f;
+			return ( float )cd.DPCMVolume / 127.0f;
 		}
 	}
 
@@ -1886,7 +1871,8 @@ public RegData m_RegData;
 		{
 			m_nLastUpdateCycle = 0;
 			m_LastSyncCycle = 0; 
-			m_NextSampleTargetCycle = 0;
+			// アキュムレータもリセットして、ノイズや音飛びを防ぐ
+			m_AccumulatedCycles = 0;
 			m_FrameSeqAccumulator = 0;
 		}
 
@@ -1931,97 +1917,69 @@ public RegData m_RegData;
 	//		CPUがAPUレジスタを書き換える直前までのサイクル分を、本メソッドで「先行して」レンダリングする。
 	//		書き換え前の音色・音程でバッファを埋めた直後にレジスタを更新することで、時間軸上の矛盾を解消し、高速な音程変化時における波形の連続性を担保する。
 	//==========================================================================
-	private float m_prevInput = 0;
-    private float m_prevOutput = 0;
-
-private float m_DebugTimer = 0;
-	private int m_SampleCountIdx = 0;
-
 	public void SyncAudio( long cpuCycle )
 	{
-if( m_CPU == null || m_RegData == null )
+		if( m_CPU == null || m_RegData == null )
 			return;
 
-		// 1. 初回同期
-		if( m_LastSyncCycle == 0 )
+		// サイクル巻き戻り対策
+		if( cpuCycle < m_LastSyncCycle )
 		{
-			m_LastSyncCycle = cpuCycle;
-			return;
+			m_LastSyncCycle = 0;
+			m_AccumulatedCycles = 0;
+			m_FrameSeqAccumulator = 0;
 		}
 
-		// 2. 経過サイクルの算出
 		long delta = cpuCycle - m_LastSyncCycle;
-
-		// 巻き戻りや異常な遅延（1フレーム以上）は強制リセットして速度を維持
-		if( delta < 0 || delta > 100000 )
-		{
-			m_LastSyncCycle = cpuCycle;
+		if( delta <= 0 )
 			return;
-		}
 
-		// 3. フレームシーケンサ (240Hz) の同期
+		// 1. フレームシーケンサ（240Hz/192Hz）の同期
 		m_FrameSeqAccumulator += ( double )delta;
-		const double cyclesPer240Hz = 1789772.5 / 240.0;
+		double cyclesPer240Hz = 1789772.5 / ( m_RegData.m_CntRate == 5 ? 192.0 : 240.0 );
+
 		while( m_FrameSeqAccumulator >= cyclesPer240Hz )
 		{
+			// 指定タイミング（240Hz）で各カウンタを更新
 			m_RegData.CounterFunc();
 			m_FrameSeqAccumulator -= cyclesPer240Hz;
 		}
 
-		// 4. サンプル生成 (48kHz) の同期
-		// ここで cyclesPerSample を 37.286... という固定値で回すのが「動いていた時」の仕様です
-		m_NextSampleTargetCycle += ( double )delta;
-		const double cyclesPerSample = 1789772.5 / 48000.0;
+		// 2. サンプル生成（48kHz）の同期
+		m_AccumulatedCycles += ( double )delta;
+		double cyclesPerSample = 1789772.5 / ( double )SAMPLING_RATE;
 
-		// 溜まっているサイクルがある限り、サンプルを生成しきる（これがスロー防止の鍵）
-		int safetyCounter = 0;
-		while( m_NextSampleTargetCycle >= cyclesPerSample && safetyCounter < 2000 )
-				{
-			// 各チャンネルの出力を初期化
-			float s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+		while( m_AccumulatedCycles >= cyclesPerSample )
+		{
+			// 各チャンネルのレンダリング
+			float s0 = m_RegData.RenderWaveSQUARE( 0 );
+			float s1 = m_RegData.RenderWaveSQUARE( 1 );
+			float s2 = m_RegData.RenderWaveTRIANGRE();
+			float s3 = m_RegData.RenderWaveNOISE();
+			float s4 = m_RegData.RenderDPCM();
 
-			// KeyOn かつ 長さカウンタがある場合のみレンダリングを実行
-			// これにより、デモ中の「完全な無音」では 0 以外が混ざらなくなる
-			if( m_RegData.m_ChannelData[0].KeyOn ) s0 = m_RegData.RenderWaveSQUARE( 0 );
-			if( m_RegData.m_ChannelData[1].KeyOn ) s1 = m_RegData.RenderWaveSQUARE( 1 );
-			if( m_RegData.m_ChannelData[2].KeyOn ) s2 = m_RegData.RenderWaveTRIANGRE();
-			if( m_RegData.m_ChannelData[3].KeyOn ) s3 = m_RegData.RenderWaveNOISE();
-			if( m_RegData.m_ChannelData[4].KeyOn ) s4 = m_RegData.RenderDPCM();
-
-/*
-			s0 = m_RegData.RenderWaveSQUARE( 0 );
-			s1 = m_RegData.RenderWaveSQUARE( 1 );
-			s2 = m_RegData.RenderWaveTRIANGRE();
-			s3 = m_RegData.RenderWaveNOISE();
-			s4 = m_RegData.RenderDPCM();
-*/
 			// 拡張音源のレンダリング
 			float s_ext = 0.0f;
+
 			if( m_NES.m_Mapper != null )
 			{
 				s_ext = m_NES.m_Mapper.SoundFunc((float)cpuCycle);
 			}
 
 			// 合成してバッファへ（音量 0.15f で調整）
-			float mixed = ( ( s0 * 0.5f ) + ( s1 * 0.5f ) + ( s2 * 1.0f ) + ( s3 * 0.15f ) + ( s4 * 1.5f ) + ( s_ext * 1.0f ) ) * 0.15f;
+			float mixed = ( s0 + s1 + ( s2 * 2.5f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
+			m_AudioOutBuffer.Enqueue( mixed );
 
-			// ハイパスフィルタ (DCカット) ---
-			float output = mixed - m_prevInput + (m_prevOutput * 0.999f);
-			m_prevInput = mixed;
-			m_prevOutput = output;
-
-			m_AudioOutBuffer.Enqueue( output );
-			m_AudioOutBuffer.Enqueue( output );
-
-			m_NextSampleTargetCycle -= cyclesPerSample;
-			safetyCounter++;
+			m_AccumulatedCycles -= cyclesPerSample;
 		}
+
 		m_LastSyncCycle = cpuCycle;
 	}
+
 	public void ResetFrameSync()
 	{
 		m_LastSyncCycle = 0;
-		m_NextSampleTargetCycle = 0;
+		m_AccumulatedCycles = 0;
 		m_FrameSeqAccumulator = 0;
 	}
 
