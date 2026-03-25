@@ -799,6 +799,71 @@ private void BgDraw()
 		int		drawBuffOffs = 8 - m_CPU.loopy_x + ( m_DrawLine + 16 ) * ( 256 + 16 );
 		bool	flag = ( ( m_CPU.Read08( NesCPU.REG_PPUCTRL2 ) & NesCPU.REG_PPUCTRL2_BGMASK ) != 0 )? true:false;
 
+		int		attrOffs = m_ScrAttrMap[ ( m_CPU.loopy_v & 0x0c00 ) >> 10 ] + cellV;
+		for( int cnt=cellH ; cnt<32 ; cnt++ , drawBuffOffs+=8 )
+		{
+			int	paletNo = m_AttrTmp[ attrOffs + cnt ].PaletNum;
+			int	nameNo = m_AttrTmp[ attrOffs + cnt ].NameNum;
+			if( m_PpuCashFlag[ readBuffOffs + nameNo ] == 0 ) MakeCellData08( readBuffOffs + nameNo );
+
+			int		addPltt = ( paletNo << 4 ) + 64;
+			int		cellOffset = ( nameNo + readBuffOffs ) * 64 + addV;
+			for( int dotX=0 ; dotX<8 ; dotX++ )
+			{
+				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX ];
+
+				if( ( col & 0x03 ) == 0 )
+				{
+					m_Crt256Bmp[ drawBuffOffs + dotX ] = 0;
+					m_DebugTag[ drawBuffOffs + dotX ] &= 0x7F; // BG透明フラグを下ろす
+				}
+				else
+				{
+					if( !flag && ( ( ( drawBuffOffs % ( 256 + 16 ) ) + dotX ) <= 16 ) ) {
+						m_Crt256Bmp[ drawBuffOffs + dotX ] = 0;
+						m_DebugTag[ drawBuffOffs + dotX ] &= 0x7F;
+					} else {
+						m_Crt256Bmp[ drawBuffOffs + dotX ] = (byte)( col + addPltt );
+						m_DebugTag[ drawBuffOffs + dotX ] |= 0x80; // BG不透明フラグ(0x80)を立てる
+					}
+				}
+			}
+		}
+
+		// ネームテーブル2側
+		attrOffs = m_ScrAttrMap[ ( ( m_CPU.loopy_v & 0x0c00 ) >> 10 ) ^ 1 ] + cellV;
+		if( m_CPU.loopy_x != 0 ) cellH += 1;
+		for( int cnt=0 ; cnt<cellH ; cnt++ , drawBuffOffs+=8 )
+		{
+			int	paletNo = m_AttrTmp[ attrOffs + cnt ].PaletNum;
+			int	nameNo = m_AttrTmp[ attrOffs + cnt ].NameNum;
+			if( m_PpuCashFlag[ readBuffOffs + nameNo ] == 0 ) MakeCellData08( readBuffOffs + nameNo );
+
+			int		addPltt = ( paletNo << 4 ) + 64;
+			int		cellOffset = (nameNo + readBuffOffs )* 64 + addV;
+			for( int dotX=0 ; dotX<8 ; dotX++ )
+			{
+				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX ];
+				if( ( col & 0x03 ) == 0 ) {
+					m_Crt256Bmp[ drawBuffOffs + dotX ] = 0;
+					m_DebugTag[ drawBuffOffs + dotX ] &= 0x7F;
+				} else {
+					m_Crt256Bmp[ drawBuffOffs + dotX ] = (byte)( col + addPltt );
+					m_DebugTag[ drawBuffOffs + dotX ] |= 0x80; // BG不透明フラグを立てる
+				}
+			}
+		}
+	}
+/*
+	private void BgDraw()
+	{
+		int		cellH = ( m_CPU.loopy_v & 0x001F );
+		int		cellV = ( m_CPU.loopy_v & 0x03E0 );
+		int		addV = ( ( m_CPU.loopy_v & 0x7000 ) >> 12 ) << 3;
+		int		readBuffOffs = m_CPU.m_BgCellOffset;
+		int		drawBuffOffs = 8 - m_CPU.loopy_x + ( m_DrawLine + 16 ) * ( 256 + 16 );
+		bool	flag = ( ( m_CPU.Read08( NesCPU.REG_PPUCTRL2 ) & NesCPU.REG_PPUCTRL2_BGMASK ) != 0 )? true:false;
+
 		// 描画1 (現在のネームテーブル)
 		int		attrOffs = m_ScrAttrMap[ ( m_CPU.loopy_v & 0x0c00 ) >> 10 ] + cellV;
 		for( int cnt=cellH ; cnt<32 ; cnt++ , drawBuffOffs+=8 )
@@ -814,7 +879,7 @@ private void BgDraw()
 				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX ];
 
 				// 透明ドット(0)の時も 0 を代入して、前のフレームのゴミを消去する
-				if( ( col & 0x0F ) == 0 )
+				if( ( col & 0x03 ) == 0 )
 				{
 					m_Crt256Bmp[ drawBuffOffs + dotX ] = 0;
 				}
@@ -844,16 +909,90 @@ private void BgDraw()
 			{
 				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX ];
 				// 透明ドットの上書き消去
-				m_Crt256Bmp[ drawBuffOffs + dotX ] = ( ( col & 0x0F ) == 0 ) ? (byte)0 : (byte)( col + addPltt );
+				m_Crt256Bmp[ drawBuffOffs + dotX ] = ( ( col & 0x03 ) == 0 ) ? (byte)0 : (byte)( col + addPltt );
 			}
 		}
 	}
-
+*/
 
 
 	//==========================================================================
 	//	@brief	該当走査線のスプライトを「1ライン分」描画します 
 	//==========================================================================
+	public unsafe void SprDraw()
+	{
+		int		readBuffOffs = m_CPU.m_SprCellOffset;
+		int		scanLine = m_DrawLine;
+		bool	is8x16 = ( m_CPU.Read08( NesCPU.REG_PPUCTRL1 ) & NesCPU.REG_PPUCTRL1_SPRSIZE ) != 0;
+		int		sprH = is8x16 ? 16 : 8;
+		bool	spr8Mask = ( ( m_CPU.Read08( NesCPU.REG_PPUCTRL2 ) & NesCPU.REG_PPUCTRL2_SPRMASK ) != 0 );
+
+		int		count = 0;
+		fixed( byte* pCrt = m_Crt256Bmp, pCell = m_Cell256Bmp, pTag = m_DebugTag )
+		{
+			int		lineStart = ( scanLine + 16 ) * ( 256 + 16 );
+
+			// 【重要】0番が一番手前なので、63番（一番奥）から逆順に描画します。
+			// こうすることで、0番が最後に上書きし、自然に優先順位が守られます。
+			for( int i = 63; i >= 0; i-- )
+			{
+				int		oAddr = i << 2;
+				int		y = m_Oam[ oAddr ] + 1;
+				if( scanLine < y || scanLine >= y + sprH ) continue;
+
+				// ライン制限（ここはカウントし続ける必要があります）
+				// 本来は0番から探して8個選ぶのが実機ですが、
+				// 描画の優先順位を優先するため、簡易的に全スキャンします。
+				// もしチラツキを厳密に再現するならここは別途処理が必要ですが、
+				// まずは「正しく重なること」を優先します。
+
+				int		tile = m_Oam[ oAddr + 1 ];
+				byte	attr = m_Oam[ oAddr + 2 ];
+				int		x = m_Oam[ oAddr + 3 ] + 8;
+				int		pal = ( attr & 0x03 ) << 4;
+
+				int		bank;
+				if( is8x16 ) {
+					bank = ( tile & 1 ) == 0 ? 0x0000 : 0x0100;
+					tile &= 0xFE;
+					if( ( ( attr & 0x80 ) == 0 && ( scanLine - y ) >= 8 ) || ( ( attr & 0x80 ) != 0 && ( scanLine - y ) < 8 ) )
+						tile++;
+				} else bank = readBuffOffs;
+
+				if( m_PpuCashFlag[ bank + tile ] == 0 ) MakeCellData08( bank + tile );
+
+				int		row = ( scanLine - y ) % 8;
+				if( ( attr & 0x80 ) != 0 ) row = 7 - row;
+				byte*	pSrc = pCell + ( bank + tile ) * 64 + ( row << 3 );
+				byte*	pDest = pCrt + lineStart + x;
+				byte*	pTagDest = pTag + lineStart + x;
+
+				for( int dx = 0; dx < 8; dx++ ) {
+					int sx = ( attr & 0x40 ) != 0 ? 7 - dx : dx;
+					byte col = pSrc[ sx ];
+					
+					if( col != 0 ) {
+						if( !spr8Mask && x + dx < 16 ) continue;
+
+						// BGが不透明（0x80）かどうかの判定
+						bool bgOpaque = (pTagDest[ dx ] & 0x80) != 0;
+
+						// 0爆弾チェック（i == 0 の時だけ判定）
+						if( i == 0 && !m_Spr0HitEnd && bgOpaque ) SetSpr0Hit();
+
+						// --- 優先順位判定 ---
+						// 1. スプライトが手前設定 (attr bit5 == 0) なら無条件で描画
+						// 2. スプライトが奥設定 (attr bit5 == 1) なら、BGが透明な時だけ描画
+						if( (attr & 0x20) == 0 || !bgOpaque ) 
+						{
+							pDest[ dx ] = (byte)( col + pal );
+						}
+					}
+				}
+			}
+		}
+	}
+/*
 	public unsafe void SprDraw()
 	{
 		int		readBuffOffs = m_CPU.m_SprCellOffset;
@@ -919,7 +1058,7 @@ private void BgDraw()
 			}
 		}
 	}
-
+*/
 
 
 	//==========================================================================
