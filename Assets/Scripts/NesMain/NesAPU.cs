@@ -468,9 +468,8 @@ public class NesAPU
 		public	bool			LinearCounterReload;	// $4008のbit7(Control flag)の状態を保持
 		public	byte			LinearCounterInit;		// $4008の下位7bit(Reload value)を保持
 
-		public	bool			LinearReloadFlag;	// 三角波用：リロード待機フラグ
-
-		public float			PrevTriangleSample; // クラスメンバに追加
+		public	bool			LinearReloadFlag;		// 三角波：リロード待機フラグ
+		public float			PrevTriangleSample; 	// 三角波：プチノイズ低減用
 	}
 
 
@@ -1012,18 +1011,18 @@ public class NesAPU
 		{
 			m_ChannelData[ channelNum ].Freq = ( ( m_Reg40XX[ channelNum * 4 + 3 ] & 0x07 ) << 8 ) + m_Reg40XX[ channelNum * 4 + 2 ];
 
-		    if( m_ChannelData[ channelNum ].Freq >= 8 )
-		    {
-		        float freqHz = NesCPU.CPU_CLOCK / ( 16.0f * ( m_ChannelData[ channelNum ].Freq + 1 ) );
+			if( m_ChannelData[ channelNum ].Freq >= 8 )
+			{
+				float freqHz = NesCPU.CPU_CLOCK / ( 16.0f * ( m_ChannelData[ channelNum ].Freq + 1 ) );
 
-		        // PulseSkip（速度）だけを更新し、PulseIndex（現在地）は一切触らない
-		        m_ChannelData[ channelNum ].PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
-		    }
-		    else
-		    {
-		        m_ChannelData[ channelNum ].PulseSkip = 0;
-		    }
-	    }
+				// PulseSkip（速度）だけを更新し、PulseIndex（現在地）は一切触らない
+				m_ChannelData[ channelNum ].PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
+			}
+			else
+			{
+				m_ChannelData[ channelNum ].PulseSkip = 0;
+			}
+		}
 
 
 
@@ -1056,22 +1055,22 @@ public class NesAPU
 		{
 			// レジスタ値を反映
 			// $4002(下位8bit) と $4003(上位3bit) を結合して 11bit の周波数値を更新
-		    m_ChannelData[ channelNum ].Freq = ( ( m_Reg40XX[ channelNum * 4 + 3 ] & 0x07 ) << 8 ) | m_Reg40XX[ channelNum * 4 + 2 ];
+			m_ChannelData[ channelNum ].Freq = ( ( m_Reg40XX[ channelNum * 4 + 3 ] & 0x07 ) << 8 ) | m_Reg40XX[ channelNum * 4 + 2 ];
 
 			// 再生周波数（PulseSkip）の再計算
 			// 矩形波公式: F = CPU_CLOCK / (16 * (Freq + 1))
 			// ここで正確に計算し直さないと、音程が変わった瞬間に古い周波数の「断片」が混ざる
-		    if( m_ChannelData[ channelNum ].Freq >= 8 )
-		    {
-		        float freqHz = 1789772.5f / ( 16.0f * ( m_ChannelData[ channelNum ].Freq + 1 ) );
-		        m_ChannelData[ channelNum ].PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
-		    }
-		    else
-		    {
-		        m_ChannelData[ channelNum ].PulseSkip = 0;
-		    }
+			if( m_ChannelData[ channelNum ].Freq >= 8 )
+			{
+				float freqHz = 1789772.5f / ( 16.0f * ( m_ChannelData[ channelNum ].Freq + 1 ) );
+				m_ChannelData[ channelNum ].PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
+			}
+			else
+			{
+				m_ChannelData[ channelNum ].PulseSkip = 0;
+			}
 
-		    // 長さカウンタのリロード (ここが 0 だと音が出ない)
+			// 長さカウンタのリロード (ここが 0 だと音が出ない)
 			// 上位5bitを使用してテーブルからカウント値を取得
 			// 悪魔城伝説のような高速な曲では、ここでのリロードが発音時間を決定します。
 			m_ChannelData[ channelNum ].KeyOffCounter = T_KEYOFF_COUNTER[ m_Reg40XX[ channelNum * 4 + 3 ] >> 3 ];
@@ -1084,7 +1083,7 @@ public class NesAPU
 			m_ChannelData[ channelNum ].KeyOn = true;
 
 			// 位相リセット
-		    m_ChannelData[ channelNum ].PulseIndex = 0; 
+			m_ChannelData[ channelNum ].PulseIndex = 0; 
 		}
 
 		//==========================================================================
@@ -1102,8 +1101,8 @@ public class NesAPU
 		//
 		//		エンベロープ（E）、スイープ（S）、キーオフ（K）、線形（L）
 		//		|4017H 7bit|   0|   1|   2|   3|   4|   5|   6|   7|   8|   9|  10|
-		//		|         0|(休)|   E| ESK|   E| ESK|   E| ESK|   E| ESK|   E| ESK|
-		//		|         1|   E| ESK|   E| ESK|(休)|   E| ESK|   E| ESK|(休)|   E|
+		//		|		 0|(休)|   E| ESK|   E| ESK|   E| ESK|   E| ESK|   E| ESK|
+		//		|		 1|   E| ESK|   E| ESK|(休)|   E| ESK|   E| ESK|(休)|   E|
 		//
 		//
 		//	・エンベロープの特性
@@ -1622,6 +1621,11 @@ public class NesAPU
 	// --- クラスメンバ変数 ---
 	private int m_nLastUpdateCycle = 0; 
 
+	// デバッグ表示用
+	private float m_LogTimer = 0;
+	private int m_MinBufferSize = 9999;
+	private int m_MaxBufferSize = 0;
+
 	//==========================================================================
 	//	@brief	APUの更新処理
 	//	@note	CPUのメインループ（Run内）から、各ラインの同期タイミングで呼ばれます。
@@ -1645,6 +1649,30 @@ public class NesAPU
 
 		// 3. 最後に今回処理したサイクルを保存
 		m_nLastUpdateCycle = Cycles;
+
+		// --- 原因追求用ログ出力 (1秒おき) ---
+		m_LogTimer += Time.unscaledDeltaTime;
+		int currentBufSize = m_AudioOutBuffer.Count;
+		if(currentBufSize < m_MinBufferSize) m_MinBufferSize = currentBufSize;
+		if(currentBufSize > m_MaxBufferSize) m_MaxBufferSize = currentBufSize;
+
+		if (m_LogTimer > 1.0f)
+		{
+			// バッファが 0 に近づいているなら「音切れ」の直接原因
+			if (m_MinBufferSize < 400) // 48000Hzで1フレーム800サンプルなので、400は危険水域
+			{
+				Debug.LogWarning($"[APU Warning] Buffer Low! Min: {m_MinBufferSize}, Max: {m_MaxBufferSize}, Current: {currentBufSize}");
+			}
+			else
+			{
+				Debug.Log($"[APU Status] Buffer Min: {m_MinBufferSize}, Max: {m_MaxBufferSize}, Current: {currentBufSize}");
+			}
+			
+			// 統計リセット
+			m_MinBufferSize = 9999;
+			m_MaxBufferSize = 0;
+			m_LogTimer = 0;
+		}
 	}
 
 	//==========================================================================
@@ -1730,7 +1758,7 @@ public class NesAPU
 			}
 
 			// 合成してバッファへ（音量 0.15f で調整）
-			float mixed = ( s0 + s1 + ( s2 * 1.5f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
+			float mixed = ( ( s0 * 1.5f ) + ( s1 + 1.5f ) + ( s2 * 1.25f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
 
 			m_AudioOutBuffer.Enqueue( mixed );
 			m_AccumulatedCycles -= cyclesPerSample;

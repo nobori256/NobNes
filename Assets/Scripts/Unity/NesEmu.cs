@@ -368,40 +368,30 @@ public class NesEmu : MonoBehaviour
 	}
 */
 private float m_LastSample = 0; // クラスのメンバ変数として保持
-private bool m_IsBuffering = true; // クラスメンバに追加
-
 void OnAudioFilterRead(float[] data, int channels)
 {
-	var apu = m_NesMain.m_APU;
-	if (apu == null || apu.m_RegData == null) return;
+    var apu = m_NesMain.m_APU;
+    if (apu == null || apu.m_RegData == null) return;
 
-	// ★ダム機能：一定量溜まるまで再生を開始しない
-	if (m_IsBuffering)
-	{
-		if (apu.m_AudioOutBuffer.Count > 2048) m_IsBuffering = false;
-		else
-		{
-			for (int i = 0; i < data.Length; i++) data[i] = 0;
-			return;
-		}
-	}
+    for (int i = 0; i < data.Length; i += channels)
+    {
+        float sample = 0;
+        
+        // データがあれば取り出す、なければ前回の値を維持する
+        if (apu.m_AudioOutBuffer.TryDequeue(out sample))
+        {
+            m_LastSample = sample;
+        }
+        else
+        {
+            sample = m_LastSample; // 枯渇してもダムを閉じずに粘る
+        }
 
-	for (int i = 0; i < data.Length; i += channels)
-	{
-		float sample = 0;
-		if (apu.m_AudioOutBuffer.TryDequeue(out sample))
-		{
-			m_LastSample = sample;
-		}
-		else
-		{
-			// 枯渇したら再度バッファリングモードへ
-			m_IsBuffering = true;
-			sample = m_LastSample;
-		}
-
-		for (int j = 0; j < channels; j++) data[i + j] = sample;
-	}
+        for (int j = 0; j < channels; j++)
+        {
+            data[i + j] = sample;
+        }
+    }
 }
 
 	//================================================
