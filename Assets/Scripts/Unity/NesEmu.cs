@@ -403,21 +403,6 @@ void OnAudioFilterRead(float[] data, int channels)
 		for (int j = 0; j < channels; j++) data[i + j] = sample;
 	}
 }
-	private float RenderSample( NesAPU.RegData regData,float timeCycles)
-	{
-		var exSound = m_NesMain.m_Mapper.SoundFunc(regData.m_EventCycles);
-
-		regData.GetEventQue(regData.m_EventCycles);
-		regData.OtherCounterFunc(timeCycles);
-
-		float sample0 = regData.RenderWaveSQUARE(0);		// 矩形波1 
-		float sample1 = regData.RenderWaveSQUARE(1);		// 矩形波2 
-		float sample2 = regData.RenderWaveTRIANGRE() * 2;	   // 三角波 
-		float sample3 = regData.RenderWaveNOISE();   // ノイズ 
-		float sample4 = regData.RenderDPCM();		// DPCM 
-
-		return ((sample0 + sample1 + sample2 + sample3 + sample4) / 5.0f + exSound) / 2.0f;
-	}
 
 	//================================================
 	//	@brief	Unityが破壊される時にコールされます 
