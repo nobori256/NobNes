@@ -83,10 +83,10 @@
 //		これを「平均律」といい、一般的な楽器はこの音階で調律されています。(他にも音階を決定する指標として、純正律というものもある)
 //		つまり、波形の「１区切り」の繰り返し回数が大きい程高い音程となり、低い音程の場合は繰り返し回数が少なくなるのです。
 //		逆に言うと、この繰り返し回数を調整することで、音程を変えることができるわけです。
-
+//
 //		さて、音階が「一秒間での音の振動」で決定されることは上記の通りですが、具体的にはどうやって再現するのでしょうか？
 //		ここでは具体的に「矩形波」を例にとって解説します。
-
+//
 //		「矩形波」とは「１区切り」を「１」と「０」のみで表す波形で、最も単純な波形と言ってもよいでしょう。
 //		T_SQUARE_WAVE テーブルの「矩形波 DUTY比 50.0% 」を見ると、この32バイトのデータの中に、「１」と「０」がちょうど半分づつ配置されているのが見えると思います。
 //		この１テーブルは実は「１区切り」そのものとなっており、この１区切りを一秒間に440回繰り返すことで「ラ」の音になるわけです。
@@ -181,16 +181,17 @@ public class NesAPU
 	}
 
 	// レジスタデータ 
-	public RegData					m_RegData;
-	private	NesMain					m_NES = null;										// NES EMU本体 
-	public NesCPU					m_CPU = null;										// NES CPU本体 
+	public RegData m_RegData;											// APU内部レジスタ・各チャンネルの状態管理オブジェクト
+    private NesMain m_NES = null;										// NESエミュレータ全体のメインクラスへの参照
+    public NesCPU m_CPU = null;											// サイクル同期やIRQ処理のためのCPUクラスへの参照
 
-	// 生成された波形サンプルを溜めるバッファ
+	// 生成された波形サンプルを一時保管するスレッドセーフなキュー
 	public	ConcurrentQueue<float>	m_AudioOutBuffer = new ConcurrentQueue<float>();
 
-	private	double					m_AccumulatedCycles = 0;
-	public	long					m_LastSyncCycle = 0;
-	private	double					m_FrameSeqAccumulator = 0;
+	private double					m_AccumulatedCycles = 0;			// 前回のサンプル生成から蓄積された未処理のCPUサイクル数
+    public long						m_LastSyncCycle = 0;				// 前回のSyncAudio呼び出し時のCPU総サイクル数
+    private double					m_FrameSeqAccumulator = 0;			// フレームシーケンサ（240Hz/192Hz）更新用の蓄積サイクル数
+    private int						m_nLastUpdateCycle = 0;				// 前回のUpdate呼び出し時のサイクル数（フレーム跨ぎ検知用）
 
 	//==========================================================================
 	// 波形テーブル 
@@ -402,7 +403,7 @@ public class NesAPU
 			EnvelopeEnable = false;
 			EnvelopeLoop = envelope;
 			EnvelopeVolume = 0;
-			EnvelopeVolume2 = 0;
+//			EnvelopeVolume2 = 0;
 			EnvelopeDeley = 0;
 			EnvelopeCounter = 0;
 
@@ -411,74 +412,67 @@ public class NesAPU
 			PrevTriangleSample = 0;
 		}
 
-		public	int				ChannelNum;				// チャンネル番号 
+		// 基本制御
+		public	int				ChannelNum;				// チャンネル識別番号（0,1:矩形波, 2:三角波, 3:ノイズ, 4:DPCM）
+		public	bool			KeyOn;					// チャンネルの発音有効フラグ
+		public	float			PulseIndex;				// 波形テーブル内の現在の読み取り位置（位相）
+		public	int				Freq;					// レジスタから設定された未加工の周波数値（11bit等）
+		public	float			PulseSkip;				// 1サンプルあたりに PulseIndex を進める量（増分）
+		public	float			Volume;					// 固定音量設定時のボリューム値（0.0～1.0f）
+		public	int				Pulse;					// 矩形波のDuty比または波形テーブルの選択インデックス
 
-		public	bool			KeyOn;					// キーオンフラグ 
+		// スイープユニット (Sweep) 
+		public	bool			SweepEnable;			// スイープ機能の有効/無効
+		public	bool			SweepDir;				// 周波数変化の方向（増加 or 減少）
+		public	int				SweepDeley;				// スイープ更新の周期設定（レジスタ値）
+		public	int				SweepCounter;			// スイープ更新用のカウントダウンタイマー
+		public	int				SweepShift;				// スイープ時の周波数シフト量（右シフトビット数）
 
-		public	float			PulseIndex;				// 参照波形インデックス 
-		public	int				Freq;					// 再生周波数(レジスタ設定値) 
-		public	float			PulseSkip;				// 波形テーブルスキップ値 
+		// 長さカウンタ/キーオフカウンタ  (Length Counter
+		public	bool			KeyOffEnable;			// 長さカウンタによる自動消音の有効/無効
+		public	float			KeyOffCounter;			// 残り発音時間（フレームシーケンサ単位）
 
-		public	float			Volume;					// 再生ボリューム( 0.0 ～ 1.0f ) 
-		public	int				Pulse;					// 参照波形番号(矩形波のみ) 
+		// 三角波専用カウンタ
+		public	float			LinearCounter;			// 線形カウンタ（リニアカウンタ）の現在値
+		public	bool			LinearCounterReload;	// コントロールフラグ（$4008 bit7）の状態
+		public	byte			LinearCounterInit;		// 線形カウンタのリロード値（$4008 下位7bit）
+		public	bool			LinearReloadFlag;		// リロード待機中フラグ（$400B書き込み時にセット）
+		public float			PrevTriangleSample; 	// プチノイズ低減用の前回出力電圧保持変数
 
-		// スイープカウンタ 
-		public	bool			SweepEnable;
-		public	bool			SweepDir;
-		public	int				SweepDeley;
-		public	int				SweepCounter;
-		public	int				SweepShift;
+		// エンベロープ (Envelope) 
+		public	bool			EnvelopeEnable;			// ハードウェアエンベロープの有効/無効
+		public	bool			EnvelopeLoop;			// エンベロープのループ設定（長さカウンタ停止と共用）
+		public	float			EnvelopeVolume;			// エンベロープの現在の減衰音量（0～15）
+//		public	float			EnvelopeVolume2;		// 未使用
+		public	float			EnvelopeDeley;			// エンベロープ更新の周期設定
+		public	float			EnvelopeCounter;		// エンベロープ更新用のカウントダウンタイマー
 
-		// キーオフカウンタ 
-		public	bool			KeyOffEnable;
-		public	float			KeyOffCounter;
+		// 周波数制限・ノイズ/DPCM制御
+		public	int				RangeMin;				// 発音を許可する最小周波数
+		public	int				RangeMax;				// 発音を許可する最大周波数
+		public	bool			Ch4Type;				// ノイズの周期モード（短周期:true, 長周期:false）
+		public	ushort			Ch4ShiftReg;			// ノイズ生成用の15bitシフトレジスタ
 
-		public	float			LinearCounter;
-
-		// エンベロープ 
-		public	bool			EnvelopeEnable;
-		public	bool			EnvelopeLoop;
-		public	float			EnvelopeVolume;
-		public	float			EnvelopeVolume2;
-		public	float			EnvelopeDeley;
-		public	float			EnvelopeCounter;
-
-		public	int				RangeMin;
-		public	int				RangeMax;
-
-		public	bool			Ch4Type;
-		public	ushort			Ch4ShiftReg;
-
-
-
-		public	bool			DPCMLoopEnable;
-		public	bool			DPCMIrqEnable;
-		public	byte			DPCMSample;
-		public	byte			DPCMReadBit;
-
-		public	ushort			DPCMAddr;
-		public	ushort			DPCMRegAddr;
-
-		public	int				DPCMLength;
-		public	int				DPCMRegLength;
-
-		public	byte			DPCMVolume;
-		public	byte			DPCMRegVolume;
-
-		public	bool			LinearCounterReload;	// $4008のbit7(Control flag)の状態を保持
-		public	byte			LinearCounterInit;		// $4008の下位7bit(Reload value)を保持
-
-		public	bool			LinearReloadFlag;		// 三角波：リロード待機フラグ
-		public float			PrevTriangleSample; 	// 三角波：プチノイズ低減用
+		// DPCM詳細制御
+		public	bool			DPCMLoopEnable;			// DPCMのループ再生設定
+		public	bool			DPCMIrqEnable;			// DPCM終了時の割り込み要求設定
+		public	byte			DPCMSample;				// メモリから読み込んだ現在の1バイト（8ビット）データ
+		public	byte			DPCMReadBit;			// 現在再生中のビット位置（1, 2, 4, 8...）
+		public	ushort			DPCMAddr;				// 再生中の現在のメモリアドレス
+		public	ushort			DPCMRegAddr;			// 再生開始アドレスの初期保持用
+		public	int				DPCMLength;				// 残り再生データ長（バイト単位）
+		public	int				DPCMRegLength;			// 再生データ長の初期保持用
+		public	byte			DPCMVolume;				// DPCMの現在の出力電圧（0～127）
+		public	byte			DPCMRegVolume;			// DPCM出力電圧の初期値（$4011）
 	}
 
-
-	//----------------------------------------------------------------------
+	//==========================================================================
 	//	@brief	CPUから呼ばれるレジスタ書き込み入口
-	//----------------------------------------------------------------------
+	//==========================================================================
 	public void Write( ushort Reg , byte value )
 	{
-		if ( m_RegData == null || m_CPU == null ) return;
+		if( m_RegData == null || m_CPU == null )
+			return;
 
 		SyncAudio( m_CPU.CPU_CYCLE ); 
 
@@ -495,32 +489,30 @@ public class NesAPU
 	public class RegData
 	{
 		// 各チャンネルのデータ 
-		private	List<ChannelData>		m_ChannelData = new List<ChannelData>();
+		private	List<ChannelData>		m_ChannelData = new List<ChannelData>();	// 各音源チャンネル（矩形・三角・ノイズ・DPCM）の個別データ
 
 		// イベントキュー 
-		public 	List<EventQue>			m_EventQue = new List<EventQue>();
+		public 	List<EventQue>			m_EventQue = new List<EventQue>();			// 将来のサイクルで実行される予定のレジスタ書き込み予約キュー
 
 		// 各レジスタ値 
-		public 	byte[]					m_Reg40XX = new byte[ 0x1F ];
+		public 	byte[]					m_Reg40XX = new byte[ 0x1F ];				// $4000-$401F までのレジスタ書き込み値を保持するミラーバッファ
 
 		// フレームレート 
-		public	int						m_CntRate = 5;
+		public	int						m_CntRate = 5;								// フレームシーケンサのステップ数（4: 240Hz, 5: 192Hz）
 
 		// タイムスケール 
-		public	float					m_TimeScale = 1.0f;
+		public	float					m_TimeScale = 1.0f;							// 再生速度の倍率（現在は基本 1.0f）
 
 		// フレームカウンタ 
-		public	int						m_FrameCounter = 0;
-
+		public	int						m_FrameCounter = 0;							// フレームシーケンサの現在のステップ数（0～4）
 
 		// 排他処理用 
-		public	object					m_Lock = new object();
-
+		public	object					m_Lock = new object();						// マルチスレッド環境でのレジスタ操作排他制御用ロックオブジェクト
 
 		// フレームシーケンサステップカウンタ 
-		public 	int						m_Counter = -1;
+//		public 	int						m_Counter = -1;								// 汎用カウンタ
 
-		public 	NesMain					m_NES = null;
+		public 	NesMain					m_NES = null;								// RegData内からメインクラスへアクセスするための参照
 
 		//================================================
 		//	@brief	レジスタ初期化 
@@ -663,11 +655,11 @@ public class NesAPU
 				//==========================================================================
 				case 0x000B:			// $400B 三角波周波数値レジスタ2 
 				{
-					// 1. 周波数（Period）の更新
+					// 周波数（Period）の更新
 					// $400Aの下位8bitと、$400Bの下位3bitを結合して11bitの値を生成
 					m_ChannelData[2].Freq = ((value & 0x07) << 8) | m_Reg40XX[0x0A];
 
-					// 2. 再生周波数（スキップ値）の計算
+					// 再生周波数（スキップ値）の計算
 					// 三角波の周波数公式: F = CPU_CLOCK / (32 * (Freq + 1))
 					// 実機では Freq < 2 のとき、超高周波のためシーケンサが停止し、無音（または直前の電圧維持）になります
 					if (m_ChannelData[2].Freq >= 2)
@@ -681,22 +673,22 @@ public class NesAPU
 						m_ChannelData[2].PulseSkip = 0;
 					}
 
-					// 3. 長さカウンタ（KeyOffCounter）のリロード
+					// 長さカウンタ（KeyOffCounter）のリロード
 					// 上位5bitを使用してテーブルからカウント値を取得
 					m_ChannelData[2].KeyOffCounter = T_KEYOFF_COUNTER[value >> 3];
 
-					// 4. 線形カウンタ（LinearCounter）のリロードフラグをセット
+					// 線形カウンタ（LinearCounter）のリロードフラグをセット
 					// これにより、次のフレームシーケンサ（240Hz/192Hz）のタイミングで
 					// $4008で設定された初期値が線形カウンタにコピーされます
 					m_ChannelData[2].LinearReloadFlag = true;
 
-					// 5. 状態の更新
-					m_ChannelData[2].Volume = 1.0f; // 三角波は音量固定だが、フラグとしてセット
-					m_ChannelData[2].Pulse = 4;	// 波形テーブルの三角波インデックスを指定
-					m_ChannelData[2].KeyOn = true; // チャンネルをアクティブにする
+					// 状態の更新
+					m_ChannelData[2].Volume = 1.0f;		// 三角波は音量固定だが、フラグとしてセット
+					m_ChannelData[2].Pulse = 4;			// 波形テーブルの三角波インデックスを指定
+					m_ChannelData[2].KeyOn = true;		// チャンネルをアクティブにする
 
 					// ※注意：三角波は矩形波と異なり、書き込み時に位相（PulseIndex）をリセットしません。
-					// これにより、周波数が激しく変化しても滑らかなスラーがかかります。				}
+					// これにより、周波数が激しく変化しても滑らかなスラーがかかります。
 				}
 				break;
 
@@ -850,41 +842,41 @@ public class NesAPU
 					// 矩形波1
 					if( ( value & 0x01 ) == 0 )
 					{
-						m_ChannelData[0].KeyOffCounter = 0;
-						m_ChannelData[0].KeyOn = false;
+						m_ChannelData[ 0 ].KeyOffCounter = 0;
+						m_ChannelData[ 0 ].KeyOn = false;
 					}
 					// 矩形波2
 					if( ( value & 0x02 ) == 0 )
 					{
-						m_ChannelData[1].KeyOffCounter = 0;
-						m_ChannelData[1].KeyOn = false;
+						m_ChannelData[ 1 ].KeyOffCounter = 0;
+						m_ChannelData[ 1 ].KeyOn = false;
 					}
 					// 三角波
 					if( ( value & 0x04 ) == 0 )
 					{
-						m_ChannelData[2].KeyOffCounter = 0;
-						m_ChannelData[2].KeyOn = false;
+						m_ChannelData[ 2 ].KeyOffCounter = 0;
+						m_ChannelData[ 2 ].KeyOn = false;
 					}
 					// ノイズ
 					if( ( value & 0x08 ) == 0 )
 					{
-						m_ChannelData[3].KeyOffCounter = 0;
-						m_ChannelData[3].KeyOn = false;
+						m_ChannelData[ 3 ].KeyOffCounter = 0;
+						m_ChannelData[ 3 ].KeyOn = false;
 					}
 					// DPCM (DPCMは少し特殊だが、まずは停止処理のみ)
 					if( ( value & 0x10 ) == 0 )
 					{
-						m_ChannelData[4].KeyOn = false;
-						m_ChannelData[4].DPCMLength = 0;
+						m_ChannelData[ 4 ].KeyOn = false;
+						m_ChannelData[ 4 ].DPCMLength = 0;
 					}
 					else
 					{
 						// DPCMのみ、0から1になった瞬間に再生を開始する
-						if (!m_ChannelData[4].KeyOn)
+						if (!m_ChannelData[ 4 ].KeyOn)
 						{
-							m_ChannelData[4].KeyOn = true;
-							m_ChannelData[4].DPCMAddr = m_ChannelData[4].DPCMRegAddr;
-							m_ChannelData[4].DPCMLength = m_ChannelData[4].DPCMRegLength;
+							m_ChannelData[ 4 ].KeyOn = true;
+							m_ChannelData[ 4 ].DPCMAddr = m_ChannelData[ 4 ].DPCMRegAddr;
+							m_ChannelData[ 4 ].DPCMLength = m_ChannelData[ 4 ].DPCMRegLength;
 						}
 					}
 				}
@@ -924,6 +916,7 @@ public class NesAPU
 				break;
 			}
 		}
+
 
 
 		//==========================================================================
@@ -1072,7 +1065,7 @@ public class NesAPU
 
 			// 長さカウンタのリロード (ここが 0 だと音が出ない)
 			// 上位5bitを使用してテーブルからカウント値を取得
-			// 悪魔城伝説のような高速な曲では、ここでのリロードが発音時間を決定します。
+			// 悪魔城伝説のような切り替えを高速に行う曲では、ここでのリロードが発音時間を決定する
 			m_ChannelData[ channelNum ].KeyOffCounter = T_KEYOFF_COUNTER[ m_Reg40XX[ channelNum * 4 + 3 ] >> 3 ];
 
 			// エンベロープリセット
@@ -1085,6 +1078,8 @@ public class NesAPU
 			// 位相リセット
 			m_ChannelData[ channelNum ].PulseIndex = 0; 
 		}
+
+
 
 		//==========================================================================
 		//	@brief	ハードウェアカウンタ（フレームシーケンサ）
@@ -1184,21 +1179,21 @@ public class NesAPU
 			// 矩形波1, 2、三角波、ノイズが対象
 			for( int channelNum = 0 ; channelNum < 4 ; channelNum++ )
 			{
-				ChannelData cd = m_ChannelData[ channelNum ];
+				ChannelData channelData = m_ChannelData[ channelNum ];
 
 				// 長さカウンタが無効（bit5=1）の場合は減算処理を行わない
-				if( !cd.KeyOffEnable )
+				if( !channelData.KeyOffEnable )
 					continue;
 
 				// カウンタが残っている場合は 1 段階ずつ減らす
-				if( cd.KeyOffCounter > 0 )
+				if( channelData.KeyOffCounter > 0 )
 				{
-					cd.KeyOffCounter -= 1;
+					channelData.KeyOffCounter -= 1;
 
 					// 0 に達した瞬間に発音フラグを下ろして消音する
-					if( cd.KeyOffCounter <= 0 )
+					if( channelData.KeyOffCounter <= 0 )
 					{
-						cd.KeyOn = false;
+						channelData.KeyOn = false;
 					}
 				}
 			}
@@ -1232,31 +1227,31 @@ public class NesAPU
 
 			foreach( int channelNum in targets )
 			{
-				ChannelData cd = m_ChannelData[ channelNum ];
+				ChannelData channelData = m_ChannelData[ channelNum ];
 
 				// 固定音量モード（bit4=1）の場合は減衰処理をスキップ
-				if( !cd.EnvelopeEnable )
+				if( !channelData.EnvelopeEnable )
 					continue;
 
 				// 内部ディレイカウンタを更新
-				cd.EnvelopeCounter -= 1;
+				channelData.EnvelopeCounter -= 1;
 
-				if( cd.EnvelopeCounter <= 0 )
+				if( channelData.EnvelopeCounter <= 0 )
 				{
 					// レジスタ下位4bit (n) + 1 を次回の周期としてリロード
-					cd.EnvelopeCounter = (int)( m_Reg40XX[ channelNum * 4 ] & 0x0F ) + 1;
+					channelData.EnvelopeCounter = (int)( m_Reg40XX[ channelNum * 4 ] & 0x0F ) + 1;
 
-					if( cd.EnvelopeVolume > 0 )
+					if( channelData.EnvelopeVolume > 0 )
 					{
 						// 音量を 1 段階下げる
-						cd.EnvelopeVolume -= 1;
+						channelData.EnvelopeVolume -= 1;
 					}
 					else
 					{
 						// 音量が 0 かつループ設定（bit5=1）なら最大値へリロード
-						if( cd.EnvelopeLoop )
+						if( channelData.EnvelopeLoop )
 						{
-							cd.EnvelopeVolume = 15;
+							channelData.EnvelopeVolume = 15;
 						}
 					}
 				}
@@ -1281,25 +1276,25 @@ public class NesAPU
 		private void LinearCounterFunc()
 		{
 			// 三角波(channelNum=2)が対象
-			ChannelData cd = m_ChannelData[ 2 ];
+			ChannelData channelData = m_ChannelData[ 2 ];
 
 			// リロードフラグがセットされている場合
-			if( cd.LinearReloadFlag )
+			if( channelData.LinearReloadFlag )
 			{
 				// $4008 の下位 7bit から値をリロードする
-				cd.LinearCounter = m_Reg40XX[ 8 ] & 0x7F;
+				channelData.LinearCounter = m_Reg40XX[ 8 ] & 0x7F;
 			}
-			else if( cd.LinearCounter > 0 )
+			else if( channelData.LinearCounter > 0 )
 			{
 				// カウンタが残っていれば 1 段階ずつ減らす
-				cd.LinearCounter -= 1;
+				channelData.LinearCounter -= 1;
 			}
 
 			// $4008 の bit7（コントロールフラグ）が 0 の場合のみ、リロードフラグをクリアする
 			// 1の間はリロードされ続ける（＝減算が始まらない）ため、鳴りっぱなしになる
 			if( ( m_Reg40XX[ 8 ] & 0x80 ) == 0 )
 			{
-				cd.LinearReloadFlag = false;
+				channelData.LinearReloadFlag = false;
 			}
 		}
 
@@ -1327,13 +1322,13 @@ public class NesAPU
 			// スイープは矩形波1, 2（0, 1ch）のみが対象
 			for( int channelNum = 0 ; channelNum < 2 ; channelNum++ )
 			{
-				ChannelData cd = m_ChannelData[ channelNum ];
+				ChannelData channelData = m_ChannelData[ channelNum ];
 
 				// まず現在の周波数で下限チェック ($008未満は無音)
 				// 高音側の限界。これ未満は実機ではパルス波として成立しないため消音される
-				if( cd.Freq < 8 )
+				if( channelData.Freq < 8 )
 				{
-					cd.PulseSkip = 0;
+					channelData.PulseSkip = 0;
 					// スイープ有効無効に関わらず、このチャンネルは鳴らさない
 					continue;
 				}
@@ -1344,18 +1339,18 @@ public class NesAPU
 					continue;
 
 				// 内部のスイープ用ディレイカウンタを更新
-				cd.SweepCounter -= 1;
+				channelData.SweepCounter -= 1;
 
-				if( cd.SweepCounter <= 0 )
+				if( channelData.SweepCounter <= 0 )
 				{
 					// bit4-6: リフレッシュレート（更新速度）をリロード
-					cd.SweepCounter = ( ( regValue >> 4 ) & 0x07 ) + 1;
+					channelData.SweepCounter = ( ( regValue >> 4 ) & 0x07 ) + 1;
 
 					// bit0-2: シフト量
 					int shift = regValue & 0x07;
 					if( shift > 0 )
 					{
-						int delta = cd.Freq >> shift;
+						int delta = channelData.Freq >> shift;
 
 						// bit3: 減少(1)か増加(0)か
 						if( ( regValue & 0x08 ) != 0 )
@@ -1363,33 +1358,33 @@ public class NesAPU
 							// 減少（高音へシフト）
 							if( channelNum == 0 )
 							{
-								cd.Freq -= ( delta + 1 );
+								channelData.Freq -= ( delta + 1 );
 							}
 							else
 							{
-								cd.Freq -= delta;
+								channelData.Freq -= delta;
 							}
 							
-							if( cd.Freq < 0 ) cd.Freq = 0;
+							if( channelData.Freq < 0 ) channelData.Freq = 0;
 						}
 						else
 						{
 							// 増加（低音へシフト）
-							cd.Freq += delta;
+							channelData.Freq += delta;
 						}
 
 						// 周波数更新に伴い、再生用の PulseSkip を再計算
 						// 上限チェック ($7FF = 2047) もここで行う
-						if( cd.Freq >= 8 && cd.Freq <= 0x7FF )
+						if( channelData.Freq >= 8 && channelData.Freq <= 0x7FF )
 						{
-							float freqHz = 1789772.5f / ( 16.0f * ( cd.Freq + 1 ) );
-							cd.PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
+							float freqHz = 1789772.5f / ( 16.0f * ( channelData.Freq + 1 ) );
+							channelData.PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
 						}
 						else
 						{
 							// 限界突破時は消音
-							cd.PulseSkip = 0;
-							cd.KeyOn = false;
+							channelData.PulseSkip = 0;
+							channelData.KeyOn = false;
 						}
 					}
 				}
@@ -1436,6 +1431,8 @@ public class NesAPU
 			return sample;
 		}
 
+
+
 		//================================================
 		//	@brief	三角波チャンネルのWAVEデータを作成します 
 		//	@return	値 
@@ -1445,17 +1442,17 @@ public class NesAPU
 			ChannelData channelData = m_ChannelData[(int)WaveType.TRIANGLE];
 
 			// 消音条件
-			bool isSilence = (channelData.LinearCounter == 0) || (channelData.KeyOffCounter == 0) || (channelData.Freq < 2) || !channelData.KeyOn;
+			bool isSilence = ( channelData.LinearCounter == 0 ) || ( channelData.KeyOffCounter == 0 ) || ( channelData.Freq < 2 ) || !channelData.KeyOn;
 
 			float fIndex = channelData.PulseIndex;
 			int i0 = (int)fIndex & 0x1f;
-			int i1 = (i0 + 1) & 0x1f;
+			int i1 = ( i0 + 1 ) & 0x1f;
 			float weight = fIndex - (int)fIndex;
 
 			// 線形補間
-			float v0 = T_SQUARE_WAVE[4, i0] - 0.5f;
-			float v1 = T_SQUARE_WAVE[4, i1] - 0.5f;
-			float sample = v0 + (v1 - v0) * weight; 
+			float v0 = T_SQUARE_WAVE[ 4 , i0 ] - 0.5f;
+			float v1 = T_SQUARE_WAVE[ 4 , i1 ] - 0.5f;
+			float sample = v0 + ( v1 - v0 ) * weight; 
 
 			if( !isSilence )
 			{
@@ -1496,37 +1493,37 @@ public class NesAPU
 		//==========================================================================
 		public float RenderWaveNOISE()
 		{
-			ChannelData cd = m_ChannelData[ 3 ];
+			ChannelData channelData = m_ChannelData[ 3 ];
 
 			// 発音フラグまたは長さカウンタによる消音チェック
-			if( !cd.KeyOn || cd.KeyOffCounter <= 0 )
+			if( !channelData.KeyOn || channelData.KeyOffCounter <= 0 )
 				return 0.0f;
 
 			// ボリュームの決定
-			float volume = cd.EnvelopeEnable ? ( float )cd.EnvelopeVolume / 15.0f : cd.Volume;
+			float volume = channelData.EnvelopeEnable ? ( float )channelData.EnvelopeVolume / 15.0f : channelData.Volume;
 
 			// ---------------------------------------------------------
 			// ノイズカウンターの演算（位相更新）
 			// ---------------------------------------------------------
 			// PulseSkip = ( CPU_CLOCK / cd.Freq ) / SAMPLING_RATE
-			cd.PulseIndex += cd.PulseSkip;
+			channelData.PulseIndex += channelData.PulseSkip;
 
 			// 1サンプルの間にカウンタ周期が何回巡ったかを while で処理
 			// これにより、48kHzを超える高域ノイズも正しくサンプリングされる
-			while( cd.PulseIndex >= 1.0f )
+			while( channelData.PulseIndex >= 1.0f )
 			{
 				// シフトレジスタ（LFSR）の更新
-				int tap = ( cd.Ch4Type ) ? 6 : 1;
-				int feedback = ( ( cd.Ch4ShiftReg >> 0 ) ^ ( cd.Ch4ShiftReg >> tap ) ) & 0x01;
+				int tap = ( channelData.Ch4Type ) ? 6 : 1;
+				int feedback = ( ( channelData.Ch4ShiftReg >> 0 ) ^ ( channelData.Ch4ShiftReg >> tap ) ) & 0x01;
 
 				// 15bit幅でシフト（実機通り bit0 と bit1 または bit6 を XOR して bit14 へ）
-				cd.Ch4ShiftReg = (ushort)( ( cd.Ch4ShiftReg >> 1 ) | ( feedback << 14 ) );
+				channelData.Ch4ShiftReg = (ushort)( ( channelData.Ch4ShiftReg >> 1 ) | ( feedback << 14 ) );
 
-				cd.PulseIndex -= 1.0f;
+				channelData.PulseIndex -= 1.0f;
 			}
 
 			// 出力レベルの決定（実機は bit0 が 0 なら音あり、1 なら無音）
-			return ( ( cd.Ch4ShiftReg & 0x01 ) == 0 ) ? volume : -volume;
+			return ( ( channelData.Ch4ShiftReg & 0x01 ) == 0 ) ? volume : -volume;
 		}
 
 
@@ -1544,72 +1541,80 @@ public class NesAPU
 		//==========================================================================
 		public float RenderDPCM()
 		{
-			ChannelData cd = m_ChannelData[ 4 ];
+			ChannelData channelData = m_ChannelData[ 4 ];
 
 			// 再生中でない、またはデータが空なら現在の電圧を維持して出力
-			if( !cd.KeyOn || cd.DPCMLength <= 0 )
+			if( !channelData.KeyOn || channelData.DPCMLength <= 0 )
 			{
-				return ( float )cd.DPCMVolume / 127.0f;
+				return (float)channelData.DPCMVolume / 127.0f;
 			}
 
 			// 再生速度に合わせてビットを回す
-			cd.PulseIndex += cd.PulseSkip;
+			channelData.PulseIndex += channelData.PulseSkip;
 
-			while( cd.PulseIndex >= 1.0f )
+			while( channelData.PulseIndex >= 1.0f )
 			{
 				// 現在のビット（DPCMReadBit 番目）を確認して電圧を増減
-				if( ( cd.DPCMSample & cd.DPCMReadBit ) != 0 )
+				if( ( channelData.DPCMSample & channelData.DPCMReadBit ) != 0 )
 				{
-					if( cd.DPCMVolume <= 125 ) cd.DPCMVolume += 2;
+					if( channelData.DPCMVolume <= 125 )
+						channelData.DPCMVolume += 2;
 				}
 				else
 				{
-					if( cd.DPCMVolume >= 2 ) cd.DPCMVolume -= 2;
+					if( channelData.DPCMVolume >= 2 )
+						channelData.DPCMVolume -= 2;
 				}
 
 				// 次のビットへ
-				cd.DPCMReadBit <<= 1;
+				channelData.DPCMReadBit <<= 1;
 
 				// 8ビット（1バイト）分を使い切った場合
-				if( cd.DPCMReadBit == 0 )
+				if( channelData.DPCMReadBit == 0 )
 				{
-					cd.DPCMReadBit = 0x01;
-					
+					channelData.DPCMReadBit = 0x01;
+
 					// 次の 1 バイトをフェッチ
-					if( cd.DPCMLength > 0 )
+					if( channelData.DPCMLength > 0 )
 					{
-						cd.DPCMLength -= 1;
-						
+						channelData.DPCMLength -= 1;
+
 						// アドレスをインクリメント（$FFFF の次は $8000 に戻る実機仕様）
-						cd.DPCMAddr = ( ushort )( ( cd.DPCMAddr == 0xFFFF ) ? 0x8000 : cd.DPCMAddr + 1 );
-						cd.DPCMSample = m_NES.m_CPU.Read08( cd.DPCMAddr );
+						channelData.DPCMAddr = ( ushort )( ( channelData.DPCMAddr == 0xFFFF ) ? 0x8000 : channelData.DPCMAddr + 1 );
+						channelData.DPCMSample = m_NES.m_CPU.Read08( channelData.DPCMAddr );
 					}
 
 					// 再生終了判定（OtherCounterFunc でも監視しているが、ここでも即時停止を行う）
-					if( cd.DPCMLength <= 0 )
+					if( channelData.DPCMLength <= 0 )
 					{
-						if( cd.DPCMLoopEnable )
+						if( channelData.DPCMLoopEnable )
 						{
-							cd.DPCMAddr = cd.DPCMRegAddr;
-							cd.DPCMLength = cd.DPCMRegLength;
+							channelData.DPCMAddr = channelData.DPCMRegAddr;
+							channelData.DPCMLength = channelData.DPCMRegLength;
 						}
 						else
 						{
-							cd.KeyOn = false;
+							channelData.KeyOn = false;
 							break;
 						}
 					}
 				}
 
-				cd.PulseIndex -= 1.0f;
+				channelData.PulseIndex -= 1.0f;
 			}
 
 			// DPCM は 0-127 の範囲なので、0.0-1.0f に正規化して返す
-			return ( float )cd.DPCMVolume / 127.0f;
+			return (float)channelData.DPCMVolume / 127.0f;
 		}
 	}
 
 
+
+	//==========================================================================
+	//	@brief	APUの初期化処理
+	//	@param	_nes	NES EMU本体への参照
+	//	@param	_6502	CPU本体への参照
+	//==========================================================================
 	public void Init( NesMain _nes , NesCPU _6502 )
 	{
 		m_NES = _nes;
@@ -1618,18 +1623,16 @@ public class NesAPU
 		m_RegData = new RegData( m_NES );
 	}
 
-	// --- クラスメンバ変数 ---
-	private int m_nLastUpdateCycle = 0; 
 
-	// デバッグ表示用
-	private float m_LogTimer = 0;
-	private int m_MinBufferSize = 9999;
-	private int m_MaxBufferSize = 0;
 
 	//==========================================================================
 	//	@brief	APUの更新処理
 	//	@note	CPUのメインループ（Run内）から、各ラインの同期タイミングで呼ばれます。
 	//==========================================================================
+	// デバッグ表示用
+	// private float m_LogTimer = 0;
+	// private int m_MinBufferSize = 9999;
+	// private int m_MaxBufferSize = 0;
 	public void Update( int Cycles )
 	{
 		// フレーム跨ぎ（サイクルリセット）の検知
@@ -1647,10 +1650,11 @@ public class NesAPU
 		// これにより、サンプル単位での正確なパラメータ変更が反映される。
 		SyncAudio( ( long )Cycles );
 
-		// 3. 最後に今回処理したサイクルを保存
+		// 最後に今回処理したサイクルを保存
 		m_nLastUpdateCycle = Cycles;
 
-		// --- 原因追求用ログ出力 (1秒おき) ---
+/*
+		// 原因追求用ログ出力 (1秒おき)
 		m_LogTimer += Time.unscaledDeltaTime;
 		int currentBufSize = m_AudioOutBuffer.Count;
 		if(currentBufSize < m_MinBufferSize) m_MinBufferSize = currentBufSize;
@@ -1673,7 +1677,10 @@ public class NesAPU
 			m_MaxBufferSize = 0;
 			m_LogTimer = 0;
 		}
+*/
 	}
+
+
 
 	//==========================================================================
 	//	@brief	イベントの追加
@@ -1691,6 +1698,8 @@ public class NesAPU
 			m_RegData.m_EventQue.Add( ev );
 		}
 	}
+
+
 
 	//==========================================================================
 	//	@brief	オーディオ同期と波形生成
@@ -1710,7 +1719,7 @@ public class NesAPU
 	//==========================================================================
 	public void SyncAudio( long cpuCycle )
 	{
-if( m_CPU == null || m_RegData == null )
+		if( m_CPU == null || m_RegData == null )
 			return;
 
 		// サイクル巻き戻り対策
@@ -1763,18 +1772,25 @@ if( m_CPU == null || m_RegData == null )
 			float mixed = ( ( s0 * 1.5f ) + ( s1 + 1.5f ) + ( s2 * 1.25f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
 
 			m_AudioOutBuffer.Enqueue( mixed );
-m_AccumulatedCycles -= cyclesPerSample;
+			m_AccumulatedCycles -= cyclesPerSample;
 			currentLogicalCycle += cyclesPerSample; // ★論理時間を1サンプル分進める
-					}
+		}
 
 		m_LastSyncCycle = cpuCycle;
 	}
 
+
+
+	//==========================================================================
+	//	@brief	フレーム同期情報の初期化
+	//	@note	フレーム跨ぎ（サイクルリセット）時や、エミュレートの再開時に呼び出し、
+	//			蓄積された各アキュムレータをゼロに戻して同期のズレを防ぎます。
+	//==========================================================================
 	public void ResetFrameSync()
 	{
-		m_LastSyncCycle = 0;
-		m_AccumulatedCycles = 0;
-		m_FrameSeqAccumulator = 0;
+		m_LastSyncCycle = 0;			// 前回同期時の総サイクル数をリセット
+		m_AccumulatedCycles = 0;		// 48kHzサンプル生成用の蓄積サイクルをリセット
+		m_FrameSeqAccumulator = 0;		// フレームシーケンサ（240Hz）更新用の蓄積サイクルをリセット
 	}
 
 }
