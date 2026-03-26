@@ -9,44 +9,45 @@ using UnityEngine.UI;
 public class NesEmu : MonoBehaviour
 {
 	//[DllImport("testDLL")]
-	//private static extern void CpMakeTexture(IntPtr pCol, IntPtr pPlt, IntPtr pCrt, IntPtr pColor);
-
-
-	private GameObject m_MainCtrlObj = null;
+	//private static extern void CpDrawMapTex(IntPtr pCol, IntPtr pPlt, IntPtr pCrt, IntPtr pColor);
+	private GameObject				m_MainCtrlObj = null;
 
 	public	String					m_RomName = null;
-	public String m_MapperNum = null;
+	public String					m_MapperNum = null;
 	public float					m_TimeScale = 1.0f;
 	public	NesMain					m_NesMain = null;
 
-	private	Texture2D				m_Texture = null;
-	private	Color32[]				m_Pixels = null;
-	private	GCHandle				m_PixelsHandle;
-	private	IntPtr					m_PixelsPtr = IntPtr.Zero;
+	private	bool					m_DrawEmuTex = true;
 
-	private	bool					m_MakeTexture = true;
-	private	bool					m_MakeCharVramTexture = false;
-	private	bool					m_MakeVramTexture = false;
+	// デバッグフラグ
+	private	bool					m_DrawChrTex = true;
+	private	bool					m_DrawMapTex = true;
 
-	// キャラクタデバッグ用テクスチャ (128x256)
-	public Texture2D 				m_ChrDebugTex;
-	private Color32[]				m_ChrPixels = new Color32[128 * 256];
+	// メインテクスチャ
+	private	Texture2D				m_EmuTex = null;
+	private	Color32[]				m_EmuPix = null;
 
-	public Texture2D m_VramDebugTex;
-	private Color32[] m_VramPixels;
+	private	GCHandle				m_EmuPixHandle;
+	private	IntPtr					m_EmuPixPtr = IntPtr.Zero;
 
-	//private float[]				 test = new float[(int)NesAPU.PCM_PLAY_OUTRATE];
-	//private AudioClip dummy;
+	// キャラクタV-RAM用テクスチャ (128x256)
+	public Texture2D				m_ChrTex;
+	private Color32[]				m_ChrPix = null;
+
+	// MAP-VRAM用テクスチャ (512x480)
+	public Texture2D				m_MapTex;
+	private Color32[]				m_MapPix;
+
 	public static NesEmu Load(GameObject parent)
 	{
-		var obj = ResourceManager.Instanciate(goe.nes.setting.NesDefine.PrefabDir + "NesEmu", parent);
-		obj.SetActive(true);
+		var obj = ResourceManager.Instanciate( goe.nes.setting.NesDefine.PrefabDir + "NesEmu" , parent );
+		obj.SetActive( true );
 		obj.GetComponent<NesEmu>().m_MainCtrlObj = parent;
 
 		return obj.GetComponent<NesEmu>();
 	}
 
-	public void Setup(string filename)
+	public void Setup( string filename )
 	{
 		m_NesMain = new NesMain();
 
@@ -59,40 +60,40 @@ public class NesEmu : MonoBehaviour
 		m_MapperNum = mapperNum.ToString();
 
 
-		// 画像を貼るテクスチャを作成 
-		m_Texture = new Texture2D( 256 , 256 , TextureFormat.RGBA32 , false );
-
-		// 拡大時にボケないよう設定
-		m_Texture.filterMode = FilterMode.Point;
-
-		// Color32 型の配列としてテクスチャの参照をもらう
-		m_Pixels = m_Texture.GetPixels32();
-
-		// GC されないようにする
-		m_PixelsHandle = GCHandle.Alloc( m_Pixels , GCHandleType.Pinned );
-
-		// そのテクスチャのアドレスをもらう
-		m_PixelsPtr = m_PixelsHandle.AddrOfPinnedObject();
-
-		MainCtrl.instance.m_NesTextureObj.GetComponent<RawImage>().texture = m_Texture;
 
 
-		m_ChrDebugTex = new Texture2D( 128 , 256 , TextureFormat.RGBA32 , false );
+		// メインゲーム画面 (256x256) の初期化
+		m_EmuTex = new Texture2D( 256 , 256 , TextureFormat.RGBA32 , false );
+		m_EmuTex.filterMode = FilterMode.Point;			// 拡大時にボケないよう設定
+		m_EmuPix = new Color32[ 256 * 256 ];
 
-		// 拡大時にボケないよう設定
-		m_ChrDebugTex.filterMode = FilterMode.Point;
-		m_ChrDebugTex.wrapMode = TextureWrapMode.Clamp;
+		// GCされないように固定（ポインタ操作 DrawMapTex 用）
+		m_EmuPixHandle = GCHandle.Alloc( m_EmuPix , GCHandleType.Pinned );
+		m_EmuPixPtr = m_EmuPixHandle.AddrOfPinnedObject();
 
-		// ピクセル配列の確保
-		m_ChrPixels = m_ChrDebugTex.GetPixels32();
+		// UIへ接続
+		MainCtrl.instance.m_NesTextureObj.GetComponent<RawImage>().texture = m_EmuTex;
 
-		// UI（RawImage）への適用
-		MainCtrl.instance.m_ChrDebugObj.GetComponent<RawImage>().texture = m_ChrDebugTex;
 
-		m_VramDebugTex = new Texture2D(512, 480, TextureFormat.RGBA32, false);
-		m_VramDebugTex.filterMode = FilterMode.Point;
-		m_VramPixels = m_VramDebugTex.GetPixels32();
-		MainCtrl.instance.m_VramDebugObj.GetComponent<RawImage>().texture = m_VramDebugTex;
+
+		//  キャラクタデバッグ画面 (128x256) の初期化 ---
+		m_ChrTex = new Texture2D( 128 , 256 , TextureFormat.RGBA32 , false );
+		m_ChrTex.filterMode = FilterMode.Point;		// 拡大時にボケないよう設定
+		m_ChrTex.wrapMode = TextureWrapMode.Clamp;
+		m_ChrPix = new Color32[ 128 * 256 ]; // newで確保
+
+		// UIへ接続
+		MainCtrl.instance.m_ChrDebugObj.GetComponent<RawImage>().texture = m_ChrTex;
+
+
+
+		// VRAMデバッグ画面 (512x480) の初期化 ---
+		m_MapTex = new Texture2D( 512 , 480 , TextureFormat.RGBA32 , false );
+		m_MapTex.filterMode = FilterMode.Point;		// 拡大時にボケないよう設定
+		m_MapPix = new Color32[ 512 * 480 ];
+
+		// UIへ接続
+		MainCtrl.instance.m_VramDebugObj.GetComponent<RawImage>().texture = m_MapTex;
    }
 
 	//================================================
@@ -124,20 +125,20 @@ public class NesEmu : MonoBehaviour
 		// パッド情報を読み込み、CPUに設定する 
 		PadRead();
 
-		// EMUの１フレーム分実行
+		// エミュレータの１フレーム分実行
 		m_NesMain.Update();
 
 		// 作成された画像データからテクスチャ（ゲーム画面）を作成 
-		if ( m_MakeTexture )
-			MakeTexture();
+		if( m_DrawEmuTex )
+			DrawEmuTex();
 
 		// CHR-VRAMを描画
-		if ( m_MakeCharVramTexture )
-			MakeChrTexture();
+		if( m_DrawChrTex )
+			DrawChrTex();
 
-		// MAPを描画
-		if ( m_MakeVramTexture )
-			MakeVramTexture();
+		// MAP-VRAMを描画
+		if( m_DrawMapTex )
+			DrawMapTex();
 	}
 
 
@@ -151,7 +152,7 @@ public class NesEmu : MonoBehaviour
 #if !UNITY_EDITOR
 		if( Application.platform == RuntimePlatform.Android && Input.GetKey( KeyCode.Escape ) )
 #else
-		if(　Input.GetKeyDown(KeyCode.Escape　)　)
+		if( Input.GetKeyDown( KeyCode.Escape ) )
 #endif
 		{
 			Application.Quit();
@@ -226,13 +227,14 @@ public class NesEmu : MonoBehaviour
 	//	@note	転送元の画像はNesPPUによって 272x272 の m_Crt256Bmp 配列に256色カラーパレット形式にて格納されている 
 	//			エミュではこの中から 256x256 を切り出し、32bitカラーに変換した上でunityのテクスチャとして転送する
 	//================================================
-	unsafe public void MakeTexture()
+	unsafe public void DrawEmuTex()
 	{
-		if (m_NesMain == null) return;
+		if (m_NesMain == null)
+			return;
 		
 		var ppu = m_NesMain.m_PPU;
 
-		fixed (Color32* pColm = &m_Pixels[0])
+		fixed (Color32* pColm = &m_EmuPix[0])
 		{
 			Color32* pCol = pColm;
 			for (int dotY = 0; dotY < 224; dotY++)
@@ -272,8 +274,8 @@ public class NesEmu : MonoBehaviour
 			}
 		}
 
-		m_Texture.SetPixels32(m_Pixels);
-		m_Texture.Apply();
+		m_EmuTex.SetPixels32(m_EmuPix);
+		m_EmuTex.Apply();
 	}
 
 
@@ -316,7 +318,7 @@ public class NesEmu : MonoBehaviour
 	//================================================
 	void OnDestroy()
 	{
-		m_PixelsHandle.Free();
+		m_EmuPixHandle.Free();
 		m_NesMain.m_RomImage = null;
 
 	}
@@ -367,12 +369,12 @@ public class NesEmu : MonoBehaviour
 
 
 
-	unsafe public void MakeChrTexture()
+	unsafe public void DrawChrTex()
 	{
 		if (m_NesMain == null) return;
 		var ppu = m_NesMain.m_PPU;
 
-		fixed (Color32* pColm = &m_ChrPixels[0])
+		fixed (Color32* pColm = &m_ChrPix[0])
 		{
 			// --- ★BGパレット0番（$3F00-$3F03）の現在の色を取得 ---
 			// NESのパレットメモリから色番号（0x00-0x3F）を読み、実色(Color32)に変換
@@ -414,18 +416,18 @@ public class NesEmu : MonoBehaviour
 				}
 			}
 		}
-		m_ChrDebugTex.SetPixels32(m_ChrPixels);
-		m_ChrDebugTex.Apply();
+		m_ChrTex.SetPixels32(m_ChrPix);
+		m_ChrTex.Apply();
 	}
 
 
-	unsafe public void MakeVramTexture()
+	unsafe public void DrawMapTex()
 	{
 		if (m_NesMain == null) return;
 		var ppu = m_NesMain.m_PPU;
 		var cpu = m_NesMain.m_CPU;
 
-		fixed (Color32* pColm = &m_VramPixels[0])
+		fixed (Color32* pColm = &m_MapPix[0])
 		{
 			// 4枚のネームテーブル空間をループ（$2000, $2400, $2800, $2C00）
 			for (int nt = 0; nt < 4; nt++)
@@ -503,9 +505,9 @@ public class NesEmu : MonoBehaviour
 			DrawDebugPixel(scrollX, scrollY + h, new Color32(255, 0, 0, 255));		   // 左辺
 			DrawDebugPixel(scrollX + 255, scrollY + h, new Color32(255, 0, 0, 255));	 // 右辺
 		}
-		m_VramDebugTex.SetPixels32(m_VramPixels);
+		m_MapTex.SetPixels32(m_MapPix);
 
-		m_VramDebugTex.Apply();
+		m_MapTex.Apply();
 	}
 
 	private void DrawDebugPixel(int x, int y, Color32 col) {
@@ -513,7 +515,7 @@ public class NesEmu : MonoBehaviour
 		x %= 512;
 		y %= 480;
 		int flippedY = 479 - y;
-		m_VramPixels[flippedY * 512 + x] = col;
+		m_MapPix[flippedY * 512 + x] = col;
 	}
 
 }

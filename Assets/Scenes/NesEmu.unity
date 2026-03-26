@@ -1020,7 +1020,7 @@ GameObject:
   - component: {fileID: 425166820}
   - component: {fileID: 425166819}
   m_Layer: 5
-  m_Name: NesVram
+  m_Name: MapTexture
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1508,7 +1508,7 @@ GameObject:
   - component: {fileID: 620020751}
   - component: {fileID: 620020750}
   m_Layer: 5
-  m_Name: NesTexture
+  m_Name: EmuTexure
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2951,7 +2951,7 @@ GameObject:
   - component: {fileID: 1283280605}
   - component: {fileID: 1283280604}
   m_Layer: 5
-  m_Name: NesCharVram
+  m_Name: ChrTexture
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

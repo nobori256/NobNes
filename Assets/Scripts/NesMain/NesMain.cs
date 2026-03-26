@@ -80,13 +80,13 @@ public class NesMain
 			case  3: m_Mapper = new Mapper03(); break;		// CNROM 
 			case  4: m_Mapper = new Mapper04(); break;		// AxROM 
 			case  7: m_Mapper = new Mapper07(); break;		// AxROM 
-			case 23: m_Mapper = new Mapper23(); break;		// Konami VRC2 
+			case 23: m_Mapper = new Mapper23(); break;		// Konami VRC2 月風魔伝
 			case 24: m_Mapper = new Mapper24(); break;		// Konami VRC6 悪魔城伝説の音源を再現したかった
-			case 25: m_Mapper = new Mapper25(); break;		// Konami VRC4 
+			case 25: m_Mapper = new Mapper25(); break;		// Konami VRC4 グラディウスII
 			case 69: m_Mapper = new Mapper69(); break;		// Gimmik!　ギミックは是非再現したかった
-			case 73: m_Mapper = new Mapper73(); break;		// Konami VRC3 
+			case 73: m_Mapper = new Mapper73(); break;		// Konami VRC3 沙羅曼蛇
 			case 89: m_Mapper = new Mapper89(); break;		// 水戸黄門のタイトルデモの音声を再現したくて…
-			case 93: m_Mapper = new Mapper93(); break;		// Sunsoft-2 
+			case 93: m_Mapper = new Mapper93(); break;		// Sunsoft-2 ファンタジーゾーンのラスターは結構シビアなので…
 			case 118: m_Mapper = new Mapper118(); break;	// Sunsoft-2 
 			default:
 				m_ErrorResult.ErrorType = -1;
