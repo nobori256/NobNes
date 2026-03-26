@@ -170,7 +170,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Text: {fileID: 11451834}
-  m_PreLoadFile: spr_sample00.nes
+  m_PreLoadFile: 
 --- !u!114 &11411812
 MonoBehaviour:
   m_ObjectHideFlags: 0

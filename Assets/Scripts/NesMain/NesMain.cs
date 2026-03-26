@@ -34,7 +34,6 @@ public class NesMain
 	public	int						MMCx_SR_SFT = 0;
 	public	int						MMCx_SR_TMP = 0x10;
 	private	int[]					MMCx_SR_REG = new int[ 4 ];
-	public float					m_TimeScale = 1.0f;
 
 	public  ErrorResult			 	m_ErrorResult = new ErrorResult();
 	public	NesMapper				m_Mapper = null;
@@ -82,11 +81,11 @@ public class NesMain
 			case  4: m_Mapper = new Mapper04(); break;		// AxROM 
 			case  7: m_Mapper = new Mapper07(); break;		// AxROM 
 			case 23: m_Mapper = new Mapper23(); break;		// Konami VRC2 
-			case 24: m_Mapper = new Mapper24(); break;		// Konami VRC6 
+			case 24: m_Mapper = new Mapper24(); break;		// Konami VRC6 悪魔城伝説の音源を再現したかった
 			case 25: m_Mapper = new Mapper25(); break;		// Konami VRC4 
-			case 69: m_Mapper = new Mapper69(); break;		// Gimmik!
+			case 69: m_Mapper = new Mapper69(); break;		// Gimmik!　ギミックは是非再現したかった
 			case 73: m_Mapper = new Mapper73(); break;		// Konami VRC3 
-			case 89: m_Mapper = new Mapper89(); break;		// 水戸黄門
+			case 89: m_Mapper = new Mapper89(); break;		// 水戸黄門のタイトルデモの音声を再現したくて…
 			case 93: m_Mapper = new Mapper93(); break;		// Sunsoft-2 
 			case 118: m_Mapper = new Mapper118(); break;	// Sunsoft-2 
 			default:
@@ -112,18 +111,18 @@ public class NesMain
 	//==========================================================================
 	public bool Update()
 	{
+		// サンプリングレートを現在のUnity設定に合わせる
 		NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
-		var apu = m_APU;
-		int loopCount = 0;
 
-		// 1フレーム分実行（この中で PPU描画、APU音生成が行われる）
-		if( m_CPU.Run() ) 
+		// Run() を1回呼ぶ = 1フレーム(60fps)の実行
+		// Run() 内で 262ラインの計算と PPU/APU の同期がすべて完結する
+		if( m_CPU.Run() ) 
 		{
+			// CPUでエラー（未実装命令など）が発生した場合の終了処理
 			MainCtrl.instance.RomExit( m_ErrorResult );
+			return true; // 異常終了
+   		}
 
-			return true; 
-			loopCount++;
-   		}
-		return false;
+		return false; // 正常に1フレーム実行完了
 	}
 }

@@ -500,17 +500,11 @@ public class NesAPU
 		// フレームレート 
 		public	int						m_CntRate = 5;								// フレームシーケンサのステップ数（4: 240Hz, 5: 192Hz）
 
-		// タイムスケール 
-		public	float					m_TimeScale = 1.0f;							// 再生速度の倍率（現在は基本 1.0f）
-
 		// フレームカウンタ 
 		public	int						m_FrameCounter = 0;							// フレームシーケンサの現在のステップ数（0～4）
 
 		// 排他処理用 
 		public	object					m_Lock = new object();						// マルチスレッド環境でのレジスタ操作排他制御用ロックオブジェクト
-
-		// フレームシーケンサステップカウンタ 
-//		public 	int						m_Counter = -1;								// 汎用カウンタ
 
 		public 	NesMain					m_NES = null;								// RegData内からメインクラスへアクセスするための参照
 

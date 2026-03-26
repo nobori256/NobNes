@@ -115,7 +115,7 @@ public class MainCtrl : MonoBehaviour
 
     public IEnumerator onClick(String ronName)
     {
-string ext = Path.GetExtension(ronName).ToLower();
+		string ext = Path.GetExtension(ronName).ToLower();
         string loadFilePath = "";
 
         if (ext == ".nes")

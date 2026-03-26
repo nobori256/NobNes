@@ -1459,34 +1459,41 @@ public class NesCPU
 	}
 
 
-
-	public int	m_Frame = 0;
+	//================================================
+	// 1フレーム分（262スキャンライン）の命令エミュレーションを実行
+	// エラーが発生した場合はtrue、正常終了はfalse
+	//================================================
+	public int m_Frame = 0;
 	public int m_Count = 0;
-	public bool m_Loop = true;
-
 	public bool Run()
 	{
+		// フレーム開始時の初期化
 		m_VBlank = false;
 		m_ScanLine = 0;
-		CPU_CYCLE = 0; 
+		CPU_CYCLE = 0; 				// フレーム内の相対サイクル
 
+		// PPUステータスのVBlankフラグをクリア
 		Write08( REG_PPUSTATUS , (byte)( Read08( REG_PPUSTATUS ) & ~( REG_PPUSTATUS_VBLANK ) ) );
+
+		// 背景スクロール用レジスタ(loopy_v)を一時レジスタ(loopy_t)から復帰
 		loopy_v = loopy_t;
+
+		// PPUの描画ラインとスプライト0ヒットフラグをリセット
 		m_PPU.m_DrawLine = 0;
 		m_PPU.m_Spr0HitEnd = false;
 
 		var oldSycle = 0;
-		m_Loop = true;
+		bool frameEnd = false; // whileループ制御用
 
-		while (m_Loop)
+		while( !frameEnd )
 		{
-			// 命令実行準備 
+			// 命令フェッチ（PCから現在・次・次々の3バイトを先行読み込み）
 			oldSycle = CPU_CYCLE;
 			m_Imm0 = Read08( REG_PC );
 			m_Imm1 = Read08( (ushort)( REG_PC + 1 ) );
 			m_Imm2 = Read08( (ushort)( REG_PC + 2 ) );
 
-			// 命令実行 
+			// 命令実行(CPU_CYCLE が命令のクロック分加算される) 
 			switch( m_Imm0 )
 			{
 				//================================================
@@ -3426,20 +3433,34 @@ public class NesCPU
 					m_NES.m_ErrorResult.ErrorCode = m_Imm0;
 				break;
 			}
+
+			// マッパーへのサイクル同期（拡張音源やバンク切り替えタイマー用）
 			m_NES.m_Mapper.Cycle( CPU_CYCLE - oldSycle );
 
+			// 水平同期処理（1ライン分のクロックが経過したかチェック）
+			// CPU_CYCLE_DEF は 1ラインあたりのクロック数(約113.6)
 			while( CPU_CYCLE >= (int)( CPU_CYCLE_DEF * ( m_ScanLine + 1 ) ) )
 			{
+				// PPUの1ライン描画実行
 				m_PPU.PPU_MakeLineBuff();
+
+				// APU（音源）のレジスタ状態を現在のサイクルに同期
 				m_APU.Update( CPU_CYCLE );
+
+				// マッパーの水平同期イベント（MMC3のIRQカウンタなど）
 				m_NES.m_Mapper.HSync( m_ScanLine );
 
 				m_ScanLine += 1;
 
+				// 垂直帰線期間 (VBlank) 開始判定
 				if( m_ScanLine == 241 )
 				{
 					m_VBlank = true;
+
+					// $2002.bit7 をセット
 					Write08( REG_PPUSTATUS , REG_PPUSTATUS_VBLANK );
+
+					// NMI（割り込み）が許可されていれば実行
 					if( ( Read08( REG_PPUCTRL1 ) & REG_PPUCTRL1_VBRANK ) != 0 )
 					{
 						int nmiSycle = CPU_CYCLE;
@@ -3451,12 +3472,12 @@ public class NesCPU
 				// 262ラインに達した時だけ Loop 終了フラグを立てて break
 				if( m_ScanLine >= 262 )
 				{
-					m_Loop = false;
+					frameEnd = true;
 					break;
 				}
 			}
 
-			// IRQチェック (同期ループの後に行う)
+			// 外部割り込み (IRQ) のチェック
 			if( m_IrqReq )
 			{
 				m_IrqReq = false;
@@ -3465,12 +3486,15 @@ public class NesCPU
 				m_NES.m_Mapper.Cycle( CPU_CYCLE - irqSycle );
 			}
 		}
+
+		// フレーム終了後のオーディオ最終同期
 		m_APU.Update( CPU_CYCLE );
 		m_APU.AddEvent( CPU_CYCLE , 0x00FF , 0 );
-
 		m_APU.SyncAudio( CPU_CYCLE );
 
 		m_Frame += 1;
+
+		// エラーがなければ false（継続）、あれば true（停止）を返す
 		return ( m_Error == 0 ) ? false : true;
 	}
 
@@ -3484,7 +3508,6 @@ public class NesCPU
 		//Application.Quit();
 		REG_PC += 1;
 		m_Error = 1;
-		m_Loop = false;
 	}
 
 	static	public	string[]	MnemonicList =
@@ -3512,7 +3535,7 @@ public class NesCPU
 		//	0xA0	0xA1	0xA2	0xA3	0xA4	0xA5	0xA6	0xA7	0xA8	0xA9	0xAA	0xAB	0xAC	0xAD	0xAE	0xAF
 			"LDY",	"LDA",	"LDX",	"",		"LDY",	"LDA",	"LDX",	"",		"TAY",	"LDA",	"TAX",	"",		"LDY",	"LDA",	"LDX",	"",
 		//	0xB0	0xB1	0xB2	0xB3	0xB4	0xB5	0xB6	0xB7	0xB8	0xB9	0xBA	0xBB	0xBC	0xBD	0xBE	0xBF
-			"BCS",	"LDA",	"",		"",		"LDY",	"LDA",	"LDX",	"",		CLV",	"LDA",	"TSX",	"",		"LDY",	"LDA",	"LDX",	"",
+			"BCS",	"LDA",	"",		"",		"LDY",	"LDA",	"LDX",	"",		"CLV",	"LDA",	"TSX",	"",		"LDY",	"LDA",	"LDX",	"",
 		//	0xC0	0xC1	0xC2	0xC3	0xC4	0xC5	0xC6	0xC7	0xC8	0xC9	0xCA	0xCB	0xCC	0xCD	0xCE	0xCF
 			"CPY",	"CMP",	"",		"",		"CPY",	"CMP",	"DEC",	"",		"INY",	"CMP",	"DEX",	"",		"CPY",	"CMP",	"DEC",	"",
 		//	0xD0	0xD1	0xD2	0xD3	0xD4	0xD5	0xD6	0xD7	0xD8	0xD9	0xDA	0xDB	0xDC	0xDD	0xDE	0xDF

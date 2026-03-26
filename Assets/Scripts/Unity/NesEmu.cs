@@ -51,7 +51,7 @@ public class NesEmu : MonoBehaviour
 		m_NesMain = new NesMain();
 
 		m_RomName = filename;
-		m_NesMain.m_RomImage = BytesLoadFromFile(filename);
+		m_NesMain.m_RomImage = BytesLoadFromFile( filename );
 
 		// NESフォーマットのファイルヘッダからマッパ番号を取得します 
 		var mapperNum = (byte)((m_NesMain.m_RomImage[7] & 0xF0) | ((m_NesMain.m_RomImage[6] & 0xF0) >> 4));
@@ -89,9 +89,6 @@ public class NesEmu : MonoBehaviour
 		// UI（RawImage）への適用
 		MainCtrl.instance.m_ChrDebugObj.GetComponent<RawImage>().texture = m_ChrDebugTex;
 
-
-
-
 		m_VramDebugTex = new Texture2D(512, 480, TextureFormat.RGBA32, false);
 		m_VramDebugTex.filterMode = FilterMode.Point;
 		m_VramPixels = m_VramDebugTex.GetPixels32();
@@ -116,35 +113,33 @@ public class NesEmu : MonoBehaviour
 	//================================================
 	private void Update()
 	{
-// m_NesMain または必要なコンポーネントが null なら何もしない
-    if (m_NesMain == null || m_NesMain.m_CPU == null) 
-    {
-        return; 
-    }
-        // ヘッドフォン付けたら変わることあるんだよね…
-        NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
-
-        // 前回のフレームの実行速度係数 
-        m_TimeScale = Time.deltaTime / ( 1.0f / 60.0f );
-		if( m_TimeScale == 0 )
-			m_TimeScale = 1.0f;
+		// m_NesMain または必要なコンポーネントが null なら何もしない
+		if( m_NesMain == null || m_NesMain.m_CPU == null ) 
+		{
+			return; 
+		}
+		// ヘッドフォン付けたら変わることあるんだよね…
+		NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
 
 		// パッド情報を読み込み、CPUに設定する 
 		PadRead();
 
+		// EMUの１フレーム分実行
 		m_NesMain.Update();
 
-		// 作成された画像データからテクスチャを作成 
+		// 作成された画像データからテクスチャ（ゲーム画面）を作成 
 		if ( m_MakeTexture )
 			MakeTexture();
 
+		// CHR-VRAMを描画
 		if ( m_MakeCharVramTexture )
 			MakeChrTexture();
 
-
+		// MAPを描画
 		if ( m_MakeVramTexture )
 			MakeVramTexture();
 	}
+
 
 
 	//==========================================================================
@@ -156,7 +151,7 @@ public class NesEmu : MonoBehaviour
 #if !UNITY_EDITOR
 		if( Application.platform == RuntimePlatform.Android && Input.GetKey( KeyCode.Escape ) )
 #else
-		if (Input.GetKeyDown(KeyCode.Escape))
+		if(　Input.GetKeyDown(KeyCode.Escape　)　)
 #endif
 		{
 			Application.Quit();
@@ -231,30 +226,6 @@ public class NesEmu : MonoBehaviour
 	//	@note	転送元の画像はNesPPUによって 272x272 の m_Crt256Bmp 配列に256色カラーパレット形式にて格納されている 
 	//			エミュではこの中から 256x256 を切り出し、32bitカラーに変換した上でunityのテクスチャとして転送する
 	//================================================
-	//private byte[] m_TextureRawData = new byte[256 * 256 * 4]; // 画像の生データを格納する配列
-	//unsafe public void MakeTexture()
-	//{
-	//	// アンマネージド配列のメモリ確保
-	//	System.IntPtr pCol = Marshal.AllocCoTaskMem(Marshal.SizeOf(256 * 256 * 4));
-
-	//	// 4パレットx(BG+スプライト)x16色 
-	//	System.IntPtr pPlt = Marshal.AllocCoTaskMem(Marshal.SizeOf(4 * 2 * 16));
-	//	Marshal.Copy((byte[])m_NesMain.m_PPU.m_PaletTbl, 0, pPlt, 4 * 2 * 16);
-
-	//	// m_Crt256Bmp
-	//	System.IntPtr pCrt = Marshal.AllocCoTaskMem(Marshal.SizeOf((256 + 16) * (256 + 32)));
-	//	Marshal.Copy((byte[])m_NesMain.m_PPU.m_Crt256Bmp, 0, pPlt, (256 + 16) * (256 + 32));
-
-	//	CpMakeTexture(pCol, pCrt, pPlt);
-	//	Marshal.Copy(m_TextureRawData, 0, pCrt, 256 * 256 * 3);
-	//	m_Texture.LoadRawTextureData(m_TextureRawData);
-	//	m_Texture.Apply();
-	//	MainCtrl.instance.m_NesTextureObj.GetComponent<RawImage>().texture = m_Texture;
-
-	//	Marshal.FreeCoTaskMem(pCol);
-	//	Marshal.FreeCoTaskMem(pPlt);
-	//	Marshal.FreeCoTaskMem(pCrt);
-	//}
 	unsafe public void MakeTexture()
 	{
 		if (m_NesMain == null) return;
@@ -304,95 +275,41 @@ public class NesEmu : MonoBehaviour
 		m_Texture.SetPixels32(m_Pixels);
 		m_Texture.Apply();
 	}
-/*
-	unsafe public void MakeTexture()
-	{
-		if (m_NesMain == null) return;
-		//System.Diagnostics.Stopwatch sw = new System.Diagnostics.Stopwatch();
-		//sw.Start();
 
-		//http://pgate1.at-ninja.jp/NES_on_FPGA/nes_ppu.htm
-		//http://tips.hecomi.com/entry/2014/01/16/011727
-		fixed (Color32* pColm = &m_Pixels[0])
-		{
-			Color32* pCol = pColm;
-			for (int dotY = 0; dotY < 224; dotY++)
-			{
-				int offset = (dotY + 16 + 8) * (256 + 16);
-				for (int dotX = 0; dotX < 256; dotX++)
-				{
-					byte col = m_NesMain.m_PPU.m_PaletTbl[m_NesMain.m_PPU.m_Crt256Bmp[dotX + offset + 8]];
-					*pCol++ = NesPPU.T_COLOR32[col];
-				}
-			}
-		}
 
-		//セットして反映させる
-		m_Texture.SetPixels32(m_Pixels);
-		m_Texture.Apply();
-	}
-*/
 
 	//================================================
 	//	@brief	Unityが演奏中に、データが必要になるとコールされます 
 	//	@note	スレッドセーフにしておくこと 
 	// http://nakamura001.hatenablog.com/entry/20120724/1343148980
 	//================================================
-/*
+	private float m_LastSample = 0; // クラスのメンバ変数として保持
 	void OnAudioFilterRead( float[] data , int channels )
 	{
-		if( m_NesMain == null || m_NesMain.m_APU == null )
+		var apu = m_NesMain.m_APU;
+		if( apu == null || apu.m_RegData == null )
 			return;
 
-		var apu = m_NesMain.m_APU;
-
-		for( int i=0 ; i<data.Length ; i+=channels )
+		for (int i = 0; i < data.Length; i += channels)
 		{
 			float sample = 0;
 
-			// バッファからサンプルを取り出す
+			// データがあれば取り出す、なければ前回の値を維持する
 			if( apu.m_AudioOutBuffer.TryDequeue( out sample ) )
 			{
-				for( int c=0 ; c<channels ; c++ )
-				{
-					data[ i + c ] = sample;
-				}
+				m_LastSample = sample;
 			}
 			else
 			{
-				// バッファが空（CPUの処理が追いついていない）なら無音
-				for( int c=0 ; c<channels ; c++ )
-					data[ i + c ] = 0;
+				sample = m_LastSample; // 枯渇してもダムを閉じずに粘る
+			}
+
+			for( int j = 0 ; j<channels ; j++ )
+			{
+				data[ i + j ] = sample;
 			}
 		}
 	}
-*/
-private float m_LastSample = 0; // クラスのメンバ変数として保持
-void OnAudioFilterRead(float[] data, int channels)
-{
-    var apu = m_NesMain.m_APU;
-    if (apu == null || apu.m_RegData == null) return;
-
-    for (int i = 0; i < data.Length; i += channels)
-    {
-        float sample = 0;
-        
-        // データがあれば取り出す、なければ前回の値を維持する
-        if (apu.m_AudioOutBuffer.TryDequeue(out sample))
-        {
-            m_LastSample = sample;
-        }
-        else
-        {
-            sample = m_LastSample; // 枯渇してもダムを閉じずに粘る
-        }
-
-        for (int j = 0; j < channels; j++)
-        {
-            data[i + j] = sample;
-        }
-    }
-}
 
 	//================================================
 	//	@brief	Unityが破壊される時にコールされます 
