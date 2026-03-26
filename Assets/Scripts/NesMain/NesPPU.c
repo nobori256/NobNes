@@ -50,10 +50,10 @@ using System.Collections.Generic;
 //==========================================================================
 public class NesPPU
 {
-	private byte[]			m_Mem = new byte[ 0x10000 ];						// PPUの内容 
-	public int[]			m_BankOffset = new int[ 8 ];						// NESファイルへの参照オフセット位置が入っている 
-	public int[]			m_Bank = new int[ 8 ];							// NESファイルへの参照オフセット位置が入っている 
-	public int[]			m_BankNum = new int[ 8 ];							// NESファイルへの参照オフセット位置が入っている 
+	private byte[]			m_Mem = new byte[ 0x10000 ];			// PPUの内容 
+	public int[]			m_BankOffset = new int[ 8 ];			// NESファイルへの参照オフセット位置が入っている 
+	public int[]			m_Bank = new int[ 8 ];					// NESファイルへの参照オフセット位置が入っている 
+	public int[]			m_BankNum = new int[ 8 ];				// NESファイルへの参照オフセット位置が入っている 
 
 	//==========================================================================
 	//	OAMラインバッファ 
@@ -344,47 +344,46 @@ public class NesPPU
 	//			水平画面ミラーに設定した場合は画面2が画面1のミラー、画面4が画面3のミラーとなります。
 	//
 	//			ミラーリングメモリは昨今全く聞きませんが、エミュレータの場合にはメモリに何かを書く際はミラーリングにも書く必要があります。
-	//
 	//================================================
 	public void SetScrType( int type )
 	{
 		switch( type )
 		{
-            // 水平ミラー
+			// 水平ミラー
 			case 0: //VRAM_HMIRROR
-                m_ScrAttrNum[ 0 ] = 0;
+				m_ScrAttrNum[ 0 ] = 0;
 				m_ScrAttrNum[ 1 ] = 0;
 				m_ScrAttrNum[ 2 ] = 1;
 				m_ScrAttrNum[ 3 ] = 1;
 			break;
-            // 垂直ミラー
-            case 1: //VRAM_VMIRROR
-                m_ScrAttrNum[0] = 0;
-                m_ScrAttrNum[1] = 1;
-                m_ScrAttrNum[2] = 0;
-                m_ScrAttrNum[3] = 1;
-                break;
-            // 水平ミラー
-            case 2: //VRAM_MIRROR4H
-                m_ScrAttrNum[0] = 1;
-                m_ScrAttrNum[1] = 1;
-                m_ScrAttrNum[2] = 1;
-                m_ScrAttrNum[3] = 1;
-                break;
-            // 垂直ミラー
-            case 3:  //VRAM_MIRROR4L
-                m_ScrAttrNum[0] = 0;
-                m_ScrAttrNum[1] = 0;
-                m_ScrAttrNum[2] = 0;
-                m_ScrAttrNum[3] = 0;
-                break;
-            case 4:
-                m_ScrAttrNum[0] = 0;
-                m_ScrAttrNum[1] = 1;
-                m_ScrAttrNum[2] = 2;
-                m_ScrAttrNum[3] = 3;
-                break;
-            case 8:
+			// 垂直ミラー
+			case 1: //VRAM_VMIRROR
+				m_ScrAttrNum[0] = 0;
+				m_ScrAttrNum[1] = 1;
+				m_ScrAttrNum[2] = 0;
+				m_ScrAttrNum[3] = 1;
+				break;
+			// 水平ミラー
+			case 2: //VRAM_MIRROR4H
+				m_ScrAttrNum[0] = 1;
+				m_ScrAttrNum[1] = 1;
+				m_ScrAttrNum[2] = 1;
+				m_ScrAttrNum[3] = 1;
+				break;
+			// 垂直ミラー
+			case 3:  //VRAM_MIRROR4L
+				m_ScrAttrNum[0] = 0;
+				m_ScrAttrNum[1] = 0;
+				m_ScrAttrNum[2] = 0;
+				m_ScrAttrNum[3] = 0;
+				break;
+			case 4:
+				m_ScrAttrNum[0] = 0;
+				m_ScrAttrNum[1] = 1;
+				m_ScrAttrNum[2] = 2;
+				m_ScrAttrNum[3] = 3;
+				break;
+			case 8:
 				m_ScrAttrNum[ 0 ] = 0;
 				m_ScrAttrNum[ 1 ] = 2;
 				m_ScrAttrNum[ 2 ] = 1;
@@ -429,68 +428,67 @@ public class NesPPU
 	//================================================
 	public void SetScrTypeMMCx( int type )
 	{
-        SetScrMirroringType(type);
-        m_ScrAttrMap[ 0 ] = (ushort)( m_ScrAttrNum[ 0 ] * 0x0400 );
+		SetScrMirroringType(type);
+		m_ScrAttrMap[ 0 ] = (ushort)( m_ScrAttrNum[ 0 ] * 0x0400 );
 		m_ScrAttrMap[ 1 ] = (ushort)( m_ScrAttrNum[ 1 ] * 0x0400 );
 		m_ScrAttrMap[ 2 ] = (ushort)( m_ScrAttrNum[ 2 ] * 0x0400 );
 		m_ScrAttrMap[ 3 ] = (ushort)( m_ScrAttrNum[ 3 ] * 0x0400 );
 	}
 
-    public void SetScrMirroringType(int mirroringType)
-    {
-        switch (mirroringType)
-        {
-            // oneScrren
-            case 0:
-                m_ScrAttrNum[0] = 0;
-                m_ScrAttrNum[1] = 0;
-                m_ScrAttrNum[2] = 0;
-                m_ScrAttrNum[3] = 0;
-                break;
-            // oneScrren
-            case 1:
-                m_ScrAttrNum[0] = 1;
-                m_ScrAttrNum[1] = 1;
-                m_ScrAttrNum[2] = 1;
-                m_ScrAttrNum[3] = 1;
-                break;
-            // 垂直ミラー
-            case 2:
-                m_ScrAttrNum[0] = 0;
-                m_ScrAttrNum[1] = 1;
-                m_ScrAttrNum[2] = 0;
-                m_ScrAttrNum[3] = 1;
-                break;
-            // 水平ミラー
-            case 3:
-                m_ScrAttrNum[0] = 0;
-                m_ScrAttrNum[1] = 0;
-                m_ScrAttrNum[2] = 1;
-                m_ScrAttrNum[3] = 1;
-                break;
-        }
+	public void SetScrMirroringType(int mirroringType)
+	{
+		switch (mirroringType)
+		{
+			// oneScrren
+			case 0:
+				m_ScrAttrNum[0] = 0;
+				m_ScrAttrNum[1] = 0;
+				m_ScrAttrNum[2] = 0;
+				m_ScrAttrNum[3] = 0;
+				break;
+			// oneScrren
+			case 1:
+				m_ScrAttrNum[0] = 1;
+				m_ScrAttrNum[1] = 1;
+				m_ScrAttrNum[2] = 1;
+				m_ScrAttrNum[3] = 1;
+				break;
+			// 垂直ミラー
+			case 2:
+				m_ScrAttrNum[0] = 0;
+				m_ScrAttrNum[1] = 1;
+				m_ScrAttrNum[2] = 0;
+				m_ScrAttrNum[3] = 1;
+				break;
+			// 水平ミラー
+			case 3:
+				m_ScrAttrNum[0] = 0;
+				m_ScrAttrNum[1] = 0;
+				m_ScrAttrNum[2] = 1;
+				m_ScrAttrNum[3] = 1;
+				break;
+		}
 
-    }
+	}
 
-    public void SetScrMirroringBase(int screenNum,int mirroringBase)
-    {
-        m_ScrAttrNum[screenNum] = (byte)mirroringBase;
-        m_ScrAttrMap[screenNum] = (ushort)(m_ScrAttrNum[screenNum] * 0x0400);
-    }
+	public void SetScrMirroringBase(int screenNum,int mirroringBase)
+	{
+		m_ScrAttrNum[screenNum] = (byte)mirroringBase;
+		m_ScrAttrMap[screenNum] = (ushort)(m_ScrAttrNum[screenNum] * 0x0400);
+	}
 
-    //================================================
-    //	@brief	キャラバンクレイアウト設定 
-    //	@param	$0000～$03ffにマッピングする領域番号 
-    //	@param	$0400～$07ffにマッピングする領域番号 
-    //	@param	$0800～$0bffにマッピングする領域番号 
-    //	@param	$0c00～$0fffにマッピングする領域番号 
-    //	@param	$1000～$13ffにマッピングする領域番号 
-    //	@param	$1400～$17ffにマッピングする領域番号 
-    //	@param	$1800～$1bffにマッピングする領域番号 
-    //	@param	$1c00～$1fffにマッピングする領域番号 
-    //
-    //================================================
-    public void SetChrBank( int BankNo0 , int BankNo1 , int BankNo2 , int BankNo3 , int BankNo4 , int BankNo5 , int BankNo6 , int BankNo7 )
+	//================================================
+	//	@brief	キャラバンクレイアウト設定 
+	//	@param	$0000～$03ffにマッピングする領域番号 
+	//	@param	$0400～$07ffにマッピングする領域番号 
+	//	@param	$0800～$0bffにマッピングする領域番号 
+	//	@param	$0c00～$0fffにマッピングする領域番号 
+	//	@param	$1000～$13ffにマッピングする領域番号 
+	//	@param	$1400～$17ffにマッピングする領域番号 
+	//	@param	$1800～$1bffにマッピングする領域番号 
+	//	@param	$1c00～$1fffにマッピングする領域番号 
+	//================================================
+	public void SetChrBank( int BankNo0 , int BankNo1 , int BankNo2 , int BankNo3 , int BankNo4 , int BankNo5 , int BankNo6 , int BankNo7 )
 	{
 		m_Bank[ 0 ] = BankNo0;
 		m_Bank[ 1 ] = BankNo1;
@@ -522,51 +520,51 @@ public class NesPPU
 		// バンクを変更した場合キャッシュを無効にしておきます。 
 		ClearCellCashFlag();
 	}
-    public void SetChrBank1K(int BankNo, int AddrNo)
-    {
-        m_Bank[BankNo] = AddrNo;
-        m_BankOffset[BankNo] = AddrNo * 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
+	public void SetChrBank1K(int BankNo, int AddrNo)
+	{
+		m_Bank[BankNo] = AddrNo;
+		m_BankOffset[BankNo] = AddrNo * 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
 
-        // バンクを変更した場合キャッシュを無効にしておきます。 
-        ClearCellCashFlag();
-    }
-    public void SetChrBank2K(int BankNo, int AddrNo)
-    {
-        m_Bank[BankNo + 0 ] = AddrNo + 0;
-        m_BankOffset[BankNo] = (AddrNo + 0 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
-        m_Bank[BankNo + 0 ] = AddrNo + 1;
-        m_BankOffset[BankNo] = (AddrNo + 1 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
+		// バンクを変更した場合キャッシュを無効にしておきます。 
+		ClearCellCashFlag();
+	}
+	public void SetChrBank2K(int BankNo, int AddrNo)
+	{
+		m_Bank[BankNo + 0 ] = AddrNo + 0;
+		m_BankOffset[BankNo] = (AddrNo + 0 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
+		m_Bank[BankNo + 0 ] = AddrNo + 1;
+		m_BankOffset[BankNo] = (AddrNo + 1 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
 
-        // バンクを変更した場合キャッシュを無効にしておきます。 
-        ClearCellCashFlag();
-    }
-    public void SetChrBank8K(int BankNo)
-    {
-        for (int i = 0; i < 8; i++)
-        {
-            SetChrBank1K(i, BankNo * 8 + i);
-        }
-    }
+		// バンクを変更した場合キャッシュを無効にしておきます。 
+		ClearCellCashFlag();
+	}
+	public void SetChrBank8K(int BankNo)
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			SetChrBank1K(i, BankNo * 8 + i);
+		}
+	}
 
 
-    //================================================
-    //	@brief	PPUメモリに値を設定 
-    //
-    //	@note	属性データ(パレットデータ)について 
-    //			NESの属性データ(パレットデータ)は非常にトリッキーな構成になっています。 
-    //			BG1セル毎にチップ番号とフリップ、パレットを指定するのが一般的だと思われますが、NESではBGにフリップ指定はなく、チップ番号とのみを設定します。
-    //			パレットについては2x2チップ(16x16ドット)単位でのパレット指定しかできません。
-    //			更に属性データ(パレットデータ)の1Byteは、2Bitで表現されるパレット番号４つ分を合わせた情報になっています。
-    //			つまり1Byteの属性データ(パレットデータ)は、8x8チップ(64x64)分のパレットデータを表すということです。 
-    //			この領域をリードする毎にこのビット演算を行うのはコストが高いので、m_AttrTmpという展開済みの仮想データを作成することでコストを抑えています。 
-    //
-    //			パレットデータについて 
-    //			BGに4色x4パレット、SPRに4色x4パレット持っています。
-    //			このうち、BGの0,4,8,12番カラーとSPRの0,4,8,12番カラーは透明色であり、SPRの0番カラーの色が共通で使用されます 
-    //			カラーそのものはデフォルトで準備された52色から選択します。
-    //
-    //================================================
-    public void Write( ushort addr , byte value )
+
+	//================================================
+	//	@brief	PPUメモリに値を設定 
+	//
+	//	@note	属性データ(パレットデータ)について 
+	//			NESの属性データ(パレットデータ)は非常にトリッキーな構成になっています。 
+	//			BGの1セル毎にチップ番号とフリップ、パレットを指定するのが一般的だと思われますが、NESではBGにフリップ指定はなく、チップ番号とのみを設定します。
+	//			パレットについては2x2チップ(16x16ドット)単位でのパレット指定しかできません。
+	//			更に属性データ(パレットデータ)の1Byteは、2Bitで表現されるパレット番号４つ分を合わせた情報になっています。
+	//			つまり1Byteの属性データ(パレットデータ)は、8x8チップ(64x64)分のパレットデータを表すということです。 
+	//			この領域をリードする毎にこのビット演算を行うのはコストが高いので、m_AttrTmpという展開済みの仮想データを作成することでコストを抑えています。 
+	//
+	//			パレットデータについて 
+	//			BGに4色x4パレット、SPRに4色x4パレット持っています。
+	//			このうち、BGの0,4,8,12番カラーとSPRの0,4,8,12番カラーは透明色であり、SPRの0番カラーの色が共通で使用されます 
+	//			カラーそのものはデフォルトで準備された52色から選択します。
+	//================================================
+	public void Write( ushort addr , byte value )
 	{
 		// パターンテーブル 
 		if( addr < 0x2000 )
@@ -733,7 +731,7 @@ public class NesPPU
 	//================================================
 	void LOOPY_NEXT_LINE()
 	{
-		// 
+		// LOOPYさんのソースを参考にしています
 		if( ( m_CPU.loopy_v & 0x7000 ) == 0x7000 )
 		{
 			m_CPU.loopy_v &= 0x8FFF; /* subtile y offset = 0 */
@@ -770,7 +768,7 @@ public class NesPPU
 	public void PPU_MakeLineBuff()
 	{
 		// 論理演算が難解すぎ　それとloopyさんありがとう 
-	    LOOPY_SCANLINE_START();
+		LOOPY_SCANLINE_START();
 		LOOPY_NEXT_LINE();
 
 		// @note	「0爆弾」について 
@@ -800,43 +798,19 @@ public class NesPPU
 		//		Transparent colours (colour #0) are defined via the underscore ('_') character. 
 		//		An asterisk ('*') represents when D6 will be set.
 		//
-		//		Sprite         BG         Result
-		//		------         --         ------
-		//		__1111__     ________     __1111__
-		//		_111111_     _______2     _1111112    
-		//		11222211     ______21     11222211
-		//		112__211  +  _____211  =  112__*11  '*' will be drawn as colour #2
-		//		112__211     ____2111     112_2211
-		//		11222211     ___21111     11222211
-		//		_111111_     __211111     _1111111
-		//		__1111__     _2111111     _2111111
+		//		Sprite		 BG		 Result
+		//		------		 --		 ------
+		//		__1111__	 ________	 __1111__
+		//		_111111_	 _______2	 _1111112
+		//		11222211	 ______21	 11222211
+		//		112__211  +  _____211  = 112__*11  '*' will be drawn as colour #2
+		//		112__211	 ____2111	 112_2211
+		//		11222211	 ___21111	 11222211
+		//		_111111_	 __211111	 _1111111
+		//		__1111__	 _2111111	 _2111111
 		//
 		//		This also applies to sprites that are underneathe the BG (via the 'Background Priority' SPR-RAM bit), though the above example wouldbe 'BG+Sprite'.
 		//		Also, D6 is cleared (set to 0) after each VBlank.
-		//
-		// スプライトオーバーフローバグについて
-		//
-		//　スプライトオーバーフロー（$2002のbit5）のバグは、ファミコンのPPU設計における有名な「ハードウェアの欠陥」の一つです。
-		//　本来なら「同じ走査線上にスプライトが9個あったらフラグを立てる」という単純な処理のはずが、内部のポインタ更新ロジックが不完全なために、非常に奇妙な挙動を示します。
-		//　正常な挙動
-		//　　PPUは各走査線の開始時に、256バイトのOAM（スプライトメモリ）をスキャンして、そのラインに表示すべきスプライトを探す
-		//　　スプライト0番から順にチェックし、条件に合うものをセカンダリOAM（8個分）にコピーする。
-		//　　8個見つかったら、スキャンを続行し、9個目が見つかった瞬間にオーバーフローフラグを立ててスキャンを終了する。
-		//
-		//　実機のバグ
-		//　　実機では、「8個見つかった後」の処理に重大なバグがあります。
-		//　　内部的にはスプライト番号を指すインデックス ｎ（0〜63）と、スプライト内のデータ（Y座標、タイル、属性、X座標）を指すインデックス ｍ（0〜3）がありますが、
-		//　　8個見つかった後は以下のようになります。
-		//　　9個目を探す際、本来なら ｍ を常に 0（Y座標）に固定してチェックすべきなのにｍをリセットせずにインクリメントし続けてしまいます。
-		//　　その結果、PPUは「次のスプライトのY座標」を見るのではなく、「次のスプライトのタイル番号」や「その次の属性」を「Y座標」と勘違いして読み取ります。
-		//
-		//　このｍのインクリメントバグにより、判定が以下のようにズレていきます
-		//　　スプライトｎのY座標をチェック（不一致なら次へ）
-		//　　スプライトｎ＋１のタイル番号をY座標としてチェック（不一致なら次へ）
-		//　　スプライトｎ＋２の属性をY座標としてチェック（不一致なら次へ）
-		//　　スプライトｎ＋３のX座標をY座標としてチェック（不一致なら次へ）
-		//　　スプライトｎ＋４のY座標に戻る（不一致なら次へ）
-		//　　これをスプライト64番まで繰り返します。
 		//
 
 		// NESの解像度は縦224なので、これ以上の描画は無駄である 
@@ -872,11 +846,35 @@ public class NesPPU
 	//==========================================================================
 	private void CheckSpriteOverflow( int scanline )
 	{
+		// スプライトオーバーフローバグについて
+		//
+		//　スプライトオーバーフロー（$2002のbit5）のバグは、ファミコンのPPU設計における有名な「ハードウェアの欠陥」の一つです。
+		//　本来なら「同じ走査線上にスプライトが9個あったらフラグを立てる」という単純な処理のはずが、内部のポインタ更新ロジックが不完全なために、非常に奇妙な挙動を示します。
+		//　正常な挙動
+		//　　PPUは各走査線の開始時に、256バイトのOAM（スプライトメモリ）をスキャンして、そのラインに表示すべきスプライトを探す
+		//　　スプライト0番から順にチェックし、条件に合うものをセカンダリOAM（8個分）にコピーする。
+		//　　8個見つかったら、スキャンを続行し、9個目が見つかった瞬間にオーバーフローフラグを立ててスキャンを終了する。
+		//
+		//　実機のバグ
+		//　　実機では、「8個見つかった後」の処理に重大なバグがあります。
+		//　　内部的にはスプライト番号を指すインデックス ｎ（0〜63）と、スプライト内のデータ（Y座標、タイル、属性、X座標）を指すインデックス ｍ（0〜3）がありますが、
+		//　　8個見つかった後は以下のようになります。
+		//　　9個目を探す際、本来なら ｍ を常に 0（Y座標）に固定してチェックすべきなのにｍをリセットせずにインクリメントし続けてしまいます。
+		//　　その結果、PPUは「次のスプライトのY座標」を見るのではなく、「次のスプライトのタイル番号」や「その次の属性」を「Y座標」と勘違いして読み取ります。
+		//
+		//　このｍのインクリメントバグにより、判定が以下のようにズレていきます
+		//　　スプライトｎのY座標をチェック（不一致なら次へ）
+		//　　スプライトｎ＋１のタイル番号をY座標としてチェック（不一致なら次へ）
+		//　　スプライトｎ＋２の属性をY座標としてチェック（不一致なら次へ）
+		//　　スプライトｎ＋３のX座標をY座標としてチェック（不一致なら次へ）
+		//　　スプライトｎ＋４のY座標に戻る（不一致なら次へ）
+		//　　これをスプライト64番まで繰り返します。
+		//
 		int foundCount = 0;
 		int spriteHeight = ( ( m_Mem[ NesCPU.REG_PPUCTRL1 ] & NesCPU.REG_PPUCTRL1_SPRSIZE ) != 0 ) ? 16 : 8;
 		int n = 0;
 
-		// 1. 通常のスキャン（8個目まで）
+		// 通常のスキャン（8個目まで）
 		for ( n = 0; n < 64; n++ )
 		{
 			int spriteY = m_OAM[ n * 4 ] + 1;
@@ -887,7 +885,7 @@ public class NesPPU
 			}
 		}
 
-		// 2. 8個見つかった後の「9個目」判定（実機バグ再現）
+		// 8個見つかった後の「9個目」判定（実機バグ再現）
 		if ( foundCount == 8 )
 		{
 			int m = 0;
@@ -1218,10 +1216,17 @@ public class NesPPU
 		// Ｙ座標変更の場合は関連する項目も変更 
 		else
 		{
-			// 描画されるべきスプライトのために、 スプライトテンポラリレジスタとスプライトバッファレジスタが8スプライト分だけ存在します。 あるラインにおいて次のラインで描画されるべきスプライトが見つかった場合、 スプライトテンポラリレジスタに保持されます。 スプライトの探索の後、 スプライトテンポラリレジスタに基づいてスプライトバッファレジスタにスプライトのパターンがフェッチされます。 このパターンデータが次のラインで描画されます。 またスプライト用レジスタの最初のスプライトはスプライト#0と呼ばれます。 このスプライトがBG上に描画されるピクセルにおいて、ヒットフラグがセットされます。 このヒットフラグの利用例として横スクロールゲームなどでは、 ヒットするまでは横スクロール値を0として点数やタイムなどの情報を描画し、 ヒットが検出されたら横スクロール値を設定してスクロールしたゲーム画面を描画しています。
+			// 描画されるべきスプライトのために、 スプライトテンポラリレジスタとスプライトバッファレジスタが8スプライト分だけ存在します。 
+			// あるラインにおいて次のラインで描画されるべきスプライトが見つかった場合、 スプライトテンポラリレジスタに保持されます。 
+			// スプライトの探索の後、 スプライトテンポラリレジスタに基づいてスプライトバッファレジスタにスプライトのパターンがフェッチされます。 
+			// このパターンデータが次のラインで描画されます。 またスプライト用レジスタの最初のスプライトはスプライト#0と呼ばれます。
+			// このスプライトがBG上に描画されるピクセルにおいて、ヒットフラグがセットされます。
+			// このヒットフラグの利用例として横スクロールゲームなどでは、 ヒットするまでは横スクロール値を0として点数やタイムなどの情報を描画し、 ヒットが検出されたら横スクロール値を設定してスクロールしたゲーム画面を描画しています。
 			// ただしこのエミュでは走査線描画のタイミングで8スプライトをカウントします。 
 			//http://pgate1.at-ninja.jp/NES_on_FPGA/nes_ppu.htm 
 
+			// この仕組みによって、スプライトの横並び数が8個と決まっており、チラツキの原因ともなります。
+			// バッファの仕組みは「ラインバッファ」と呼ばれたり「セカンダリOAM」と呼ばれたりします。
 			int		oamNum = SprAddr >> 2;
 			int		oldY = m_Oam[ SprAddr ];
 
@@ -1245,57 +1250,5 @@ public class NesPPU
 	{
 		ClearCellCashFlag();
 	}
-
-
-
-/*
-	//================================================
-	//	@brief	PPUメモリのリード 
-	//	@param	リードアドレス 
-	//	@return	値 
-	//================================================
-	public	Texture2D m_VramMap = new Texture2D( 512 , 512 , TextureFormat.RGB565 , false );
-	public void WriteVram()
-	{
-		// 参照オフセット 
-		int		readBuffOffs = m_CPU.m_BgCellOffset;
-
-		// スクリーンデータを描画1 
-		for( int y=0 ; y<32*2 ; y++ )
-		{
-			for( int x=0 ; x<32*2 ; x++ )
-			{
-				int		attrOffs = m_ScrAttrMap[ ( ( x & 0x0020 ) >> 5 ) + ( ( y & 0x20 ) >> 4 ) ];
-
-				int		cnt = ( x & 0x1f ) + ( y & 0x1f ) * 32;
-				int		paletNo = m_AttrTmp[ attrOffs + cnt ].PaletNum;				// 対象のパレット番号 
-				int		nameNo = m_AttrTmp[ attrOffs + cnt ].NameNum;				// 対象のセル番号 
-				int		cellOffset = ( nameNo + readBuffOffs ) * 64;				// 参照元位置 
-				Cell2Vram( x , y , cellOffset , paletNo );
-			}
-		}
-		m_VramMap.Apply();
-	}
-
-	public void Cell2Vram( int cellX , int cellY , int cellOffset , int paletNum )
-	{
-		int		x = cellX * 8;
-		int		y = cellY * 8;
-
-		paletNum = ( paletNum << 4 ) + 64;
-		for( int dotY=0 ; dotY<8 ; dotY++ )
-		{
-			for( int dotX=0 ; dotX<8 ; dotX++ )
-			{
-				byte col = (byte)m_Cell256Bmp[ cellOffset + dotX + dotY * 8 ];
-				byte pal = m_PaletTbl[ col + paletNum];
-				if( ( col & 0x0F ) == 0 )
-					m_VramMap.SetPixel( x + dotX , y + dotY , T_COLOR32[ 0 ] );
-				else
-					m_VramMap.SetPixel( x + dotX , y + dotY , T_COLOR32[ pal ] );
-			}
-		}
-	}
-*/
 }
 

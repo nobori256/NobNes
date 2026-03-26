@@ -25,8 +25,8 @@ public class NesEmu : MonoBehaviour
 	private	IntPtr					m_PixelsPtr = IntPtr.Zero;
 
 	private	bool					m_MakeTexture = true;
-	private	bool					m_MakeCharVramTexture = true;
-	private	bool					m_MakeVramTexture = true;
+	private	bool					m_MakeCharVramTexture = false;
+	private	bool					m_MakeVramTexture = false;
 
 	// キャラクタデバッグ用テクスチャ (128x256)
 	public Texture2D 				m_ChrDebugTex;

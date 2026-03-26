@@ -1,8 +1,7 @@
 ﻿//==========================================================================
 //	NESCPU 
 //		・	6502のコア部分です 
-//			命令数が少ないこともあって、理解はさほど難しいものではありませんが、
-//			きっちりと作り込む必要があります。
+//			命令数が少ないこともあって、理解はさほど難しいものではありませんが、きっちりと作り込む必要があります。
 //			とは言え、実はバクや解釈にミスがあっても以外にそこそこ動いたりします。
 //
 //		・6502 
@@ -66,7 +65,6 @@
 //			つまるところエミュレータとは、これらの解釈を全ての命令において忠実に実行していくという地味～な作業の積み重ねとなります。
 //
 //		・ 6502のバグやトラップ
-//			//--
 //			データシートには記述されていない仕様や、 記述と異なる部分が存在します。 これらのトラップはNESのCPUにも存在します。
 //			ジャンプサブルーチン命令（JSR）によってスタックに格納する復帰アドレスは、 次の命令の一つ前のアドレス（JSRの最後のバイト）であり、 リターンサブルーチン命令（RTS）によってインクリメントします。
 //			状態レジスタスタックプッシュ命令（PHP） によってスタックに格納する状態フラグでは、ブレイクフラグをセットしています。
@@ -76,10 +74,8 @@
 //			全てのクロックにおいて、常に外部アクセスが発生します。 これはデータフェッチやストアが必要ないときでも発生します。 例えばインクリメント命令（INC）において演算サイクルの時にごみデータをストアします。 このごみデータはストアサイクルにおいて正しい演算結果で上書きします。
 //			仕様書には記載されていない命令（Undocumented instruction）が存在します。
 //			http://pgate1.at-ninja.jp/NES_on_FPGA/nes_cpu.htm より抜粋 
-//			//--
 //
 //		・ リセット
-//			//--
 //			６５０２はシステムリセット後，割り込み禁止フラグ（I フラグ)を１にセットし，
 //			ブレイクコマンドフラグ（B フラグ)を０にクリアします．その後メモリ空間の
 //			$FFFC 番地の１バイトをプログラムカウンタ(以後ＰＣ)の下位８ビットに，
@@ -87,7 +83,6 @@
 //			例えば，$FFFC 番地の値が $00，$FFFD 番地の値が $C0 であれば， リセット時のＰＣの値は $C000 になり，
 //			ここがシステムリセット直後に実行される プログラムの先頭になります．
 //			http://www.geocities.jp/team_zero_three/6502/ より抜粋 
-//			//--
 //
 //		・ 参考 
 //			http://www.geocities.jp/team_zero_three/6502/#index
@@ -151,7 +146,6 @@ public class NesCPU
 	public static int		CRT_VBLANK_START = 243;
 	public static int		CRT_VBLANK_END = 262+2;
 	public static float		CPU_CYCLE_DEF = 113.666666f;
-//	public static int		CPU_CYCLE_DEF = 113;
 
 	public static ushort		REG_PPUCTRL1 = 0x2000;					// PPU制御レジスタ1 
 		public static byte			REG_PPUCTRL1_VBRANK		= 0x80;			// VBlank時にNMI割込を発生	0:オフ, 1:オン 
@@ -519,16 +513,16 @@ public class NesCPU
 
 			if( addr == REG_PPUSTATUS )
 			{
-				// 1. 書き込み順序フラグをリセット
+				// 書き込み順序フラグをリセット
 				m_RegVramAddrFlag = false;
 				
-				// 2. loopy_w（書き込みラッチ）を明示的にリセット
+				// loopy_w（書き込みラッチ）を明示的にリセット
 				loopy_w = 0; 
 
 				value = m_Mem[ addr ];
 
-				// 3. V-Blankフラグ（bit7）をクリア
-//				// TODO:スプライトゼロヒットのクリアは資料によってまちまち 
+				// V-Blankフラグ（bit7）をクリア
+				// スプライトゼロヒットのクリアは資料によってまちまち…
 				m_Mem[ REG_PPUSTATUS ] &= (byte)( ~REG_PPUSTATUS_VBLANK );
 			}
 
@@ -556,7 +550,8 @@ public class NesCPU
 			// PPUメモリデータ 
 			else if( addr == REG_VRAMACCESS )
 			{
-				// --- 【重要：実機仕様】$2007の読み出しは1回分遅延する ---
+				// $2006によって指定されたPPUメモリアドレスから読む 
+				// $2007の読み出しは1回分遅延する 
 				// まずは前回のバッファ値を戻り値の候補にする
 				byte valueOut = m_VramReadBuf;
 
@@ -577,6 +572,7 @@ public class NesCPU
 				}
 
 				// VRAMアドレスをインクリメント（$2000のbit2により1または32）
+				// アクセスの度にスプライトメモリアドレスはインクリメント($2000のビット2によって+=1、+=32)する 
 				if( ( m_Mem[ REG_PPUCTRL1 ] & REG_PPUCTRL1_VRAMINC ) != 0 )
 				{
 					m_RegVramAddr += 32;
@@ -655,7 +651,7 @@ public class NesCPU
 				m_SprCellOffset = (ushort)( ( ( value & REG_PPUCTRL1_SPRBASE ) != 0 )? 0x0100:0000 );
 				m_PPU.RegReset();
 
-				// --- 【重要：実機仕様】loopy_t の更新 ---
+				// loopy_t の更新
 				// $2000の下位2bit（名前テーブル選択）は loopy_t の bit10,11 に反映される
 				// t: ...BA.. ........ = d: ......BA
 				loopy_t = (ushort)( (loopy_t & 0xF3FF) | ( ( value & 0x03 ) << 10 ) );
@@ -674,29 +670,27 @@ public class NesCPU
 				}
 				else
 				{
-#if false
-					追記：2010/2/2
+					// 追記：2010/2/2
+					// >ＰＰＵステータスレジスタ＄２００２を読んだ時、
+					// >ＶＢＡＬＮＫ中、かつＮＭＩ発生フラグが０であれば、ネームテーブルのバンクは
+					// >勝手に０に切り替わる。
+					// 
+					// 有名どころのエミュソースや、国内各種解説サイトでは書かれていることもあるこれ、実は大嘘。
+					// 
+					// ラスタースキャン時にBGの参照元アドレスを計算するが、実は$2000のビット0,1は参照されない。
+					// 内部では$2005及び$2006のレジスタは相互に共有しており、$2005の値は実は$2006そのもの。
+					// ラスタースキャンの際$2005/$2006で設定されたアドレスをインクリメントしつつ、
+					// // そのアドレスを参照元アドレスとして描画していく。
+					// （ただし、$2007のアクセスで自動インクリメントされるレジスタは$2006の２回目の書き込みで生成されるコピーです）
+					// 
+					// NESの仕様でV-BLANK外で$2006に書き込みを行うと、描画が乱れる理由はこのため。
+					// V-BLANK終了時、固定画面のBGにも関わらず、$2005のスクロール位置を再設定するのは、
+					// この内部の値が変化してくため。
+					// NES後期には、$2006に直接値を指定することにより、ラスター分割＋Vスクロールを実現するようになった。
+					// 
+					// この件はloopyというアメリカ人が権威であり、世の中のNESエミュの、この描画部分に関しては、
+					// 大概この人のロジックの派生。
 
-					>ＰＰＵステータスレジスタ＄２００２を読んだ時、
-					>ＶＢＡＬＮＫ中、かつＮＭＩ発生フラグが０であれば、ネームテーブルのバンクは
-					>勝手に０に切り替わる。
-
-					有名どころのエミュソースや、国内各種解説サイトでは書かれていることもあるこれ、実は大嘘。
-
-					ラスタースキャン時にBGの参照元アドレスを計算するが、実は$2000のビット0,1は参照されない。
-					内部では$2005及び$2006のレジスタは相互に共有しており、$2005の値は実は$2006そのもの。
-					ラスタースキャンの際$2005/$2006で設定されたアドレスをインクリメントしつつ、
-					そのアドレスを参照元アドレスとして描画していく。
-					（ただし、$2007のアクセスで自動インクリメントされるレジスタは$2006の２回目の書き込みで生成されるコピーです）
-
-					NESの仕様でV-BLANK外で$2006に書き込みを行うと、描画が乱れる理由はこのため。
-					V-BLANK終了時、固定画面のBGにも関わらず、$2005のスクロール位置を再設定するのは、
-					この内部の値が変化してくため。
-					NES後期には、$2006に直接値を指定することにより、ラスター分割＋Vスクロールを実現するようになった。
-
-					この件はloopyというアメリカ人が権威であり、世の中のNESエミュの、この描画部分に関しては、
-					大概この人のロジックの派生。
-#endif
 					// t: CBA..HG FED..... = d: FEDCBA.. (粗いYスクロール)
 					// t: .CBA.... ........ = d: .....CBA (細かいYスクロール)
 					loopy_t = (ushort)((loopy_t & 0x8FFF) | ((value & 0x07) << 12));
@@ -1486,7 +1480,7 @@ public class NesCPU
 
 		while (m_Loop)
 		{
-			// --- 命令実行準備 ---
+			// 命令実行準備 
 			oldSycle = CPU_CYCLE;
 			m_Imm0 = Read08( REG_PC );
 			m_Imm1 = Read08( (ushort)( REG_PC + 1 ) );
@@ -3434,18 +3428,20 @@ public class NesCPU
 			}
 			m_NES.m_Mapper.Cycle( CPU_CYCLE - oldSycle );
 
-			while( CPU_CYCLE >= (int)(CPU_CYCLE_DEF * ( m_ScanLine + 1 )) )
+			while( CPU_CYCLE >= (int)( CPU_CYCLE_DEF * ( m_ScanLine + 1 ) ) )
 			{
 				m_PPU.PPU_MakeLineBuff();
 				m_APU.Update( CPU_CYCLE );
 				m_NES.m_Mapper.HSync( m_ScanLine );
-				
+
 				m_ScanLine += 1;
 
-				if( m_ScanLine == 241 ) {
+				if( m_ScanLine == 241 )
+				{
 					m_VBlank = true;
 					Write08( REG_PPUSTATUS , REG_PPUSTATUS_VBLANK );
-					if( ( Read08( REG_PPUCTRL1 ) & REG_PPUCTRL1_VBRANK ) != 0 ) {
+					if( ( Read08( REG_PPUCTRL1 ) & REG_PPUCTRL1_VBRANK ) != 0 )
+					{
 						int nmiSycle = CPU_CYCLE;
 						__NMI();
 						m_NES.m_Mapper.Cycle( CPU_CYCLE - nmiSycle );
@@ -3453,13 +3449,16 @@ public class NesCPU
 				}
 
 				// 262ラインに達した時だけ Loop 終了フラグを立てて break
-				if( m_ScanLine >= 262 ) {
+				if( m_ScanLine >= 262 )
+				{
 					m_Loop = false;
 					break;
 				}
 			}
+
 			// IRQチェック (同期ループの後に行う)
-			if( m_IrqReq ) {
+			if( m_IrqReq )
+			{
 				m_IrqReq = false;
 				int irqSycle = CPU_CYCLE;
 				__IRQ();
@@ -3472,7 +3471,7 @@ public class NesCPU
 		m_APU.SyncAudio( CPU_CYCLE );
 
 		m_Frame += 1;
-		return (m_Error == 0) ? false : true;
+		return ( m_Error == 0 ) ? false : true;
 	}
 
 	public void _CmdUndefined()
@@ -3488,87 +3487,39 @@ public class NesCPU
 		m_Loop = false;
 	}
 
-	// ここはどっかのサイトからコピペ 
-	static public string[] MnemonicList =
+	static	public	string[]	MnemonicList =
 	{
-		// 0x00   0x01   0x02   0x03   0x04   0x05   0x06   0x07
-		   "BRK", "ORA", "",	"",	"",	"ORA", "ASL", "",
-		// 0x08   0x09   0x0A   0x0B   0x0C   0x0D   0x0E   0x0F
-		   "PHP", "ORA", "ASL", "",	"",	"ORA", "ASL", "",
-		
-		// 0x10   0x11   0x12   0x13   0x14   0x15   0x16   0x17
-		   "BPL", "ORA", "",	"",	"",	"ORA", "ASL", "",
-		// 0x18   0x19   0x1A   0x1B   0x1C   0x1D   0x1E   0x1F
-		   "CLC", "ORA", "",	"",	"",	"ORA", "ASL", "",
-		
-		// 0x20   0x21   0x22   0x23   0x24   0x25   0x26   0x27
-		   "JSR", "AND", "",	"",	"BIT", "AND", "ROL", "",
-		// 0x28   0x29   0x2A   0x2B   0x2C   0x2D   0x2E   0x2F
-		   "PLP", "AND", "ROL", "",	"BIT", "AND", "ROL", "",
-		
-		// 0x30   0x31   0x32   0x33   0x34   0x35   0x36   0x37
-		   "BMI", "AND", "",	"",	"",	"AND", "ROL", "",
-		// 0x38   0x39   0x3A   0x3B   0x3C   0x3D   0x3E   0x3F
-		   "SEC", "AND", "",	"",	"",	"AND", "ROL", "",
-		
-		// 0x40   0x41   0x42   0x43   0x44   0x45   0x46   0x47
-		   "RTI", "EOR", "",	"",	"",	"EOR", "LSR", "",
-		// 0x48   0x49   0x4A   0x4B   0x4C   0x4D   0x4E   0x4F
-		   "PHA", "EOR", "LSR", "",	"JMP", "EOR", "LSR", "",
-		
-		// 0x50   0x51   0x52   0x53   0x54   0x55   0x56   0x57
-		   "BVC", "EOR", "",	"",	"",	"EOR", "LSR", "",
-		// 0x58   0x59   0x5A   0x5B   0x5C   0x5D   0x5E   0x5F
-		   "CLI", "EOR", "",	"",	"",	"EOR", "LSR", "",
-		
-		// 0x60   0x61   0x62   0x63   0x64   0x65   0x66   0x67
-		   "RTS", "ADC", "",	"",	"",	"ADC", "ROR", "",
-		// 0x68   0x69   0x6A   0x6B   0x6C   0x6D   0x6E   0x6F
-		   "PLA", "ADC", "ROR", "",	"JMP", "ADC", "ROR", "",
-		
-		// 0x70   0x71   0x72   0x73   0x74   0x75   0x76   0x77
-		   "BVS", "ADC", "",	"",	"",	"ADC", "ROR", "",
-		// 0x78   0x79   0x7A   0x7B   0x7C   0x7D   0x7E   0x7F
-		   "SEI", "ADC", "",	"",	"",	"ADC", "ROR", "",
-		
-		// 0x80   0x81   0x82   0x83   0x84   0x85   0x86   0x87
-		   "",	"STA", "",	"",	"STY", "STA", "STX", "",
-		// 0x88   0x89   0x8A   0x8B   0x8C   0x8D   0x8E   0x8F
-		   "DEY", "",	"TXA", "",	"STY", "STA", "STX", "",
-		
-		// 0x90   0x91   0x92   0x93   0x94   0x95   0x96   0x97
-		   "BCC", "STA", "",	"",	"STY", "STA", "STX", "",
-		// 0x98   0x99   0x9A   0x9B   0x9C   0x9D   0x9E   0x9F
-		   "TYA", "STA", "TXS", "",	"",	"STA", "",	"",
-		
-		// 0xA0   0xA1   0xA2   0xA3   0xA4   0xA5   0xA6   0xA7
-		   "LDY", "LDA", "LDX", "",	"LDY", "LDA", "LDX", "",
-		// 0xA8   0xA9   0xAA   0xAB   0xAC   0xAD   0xAE   0xAF
-		   "TAY", "LDA", "TAX", "",	"LDY", "LDA", "LDX", "",
-		
-		// 0xB0   0xB1   0xB2   0xB3   0xB4   0xB5   0xB6   0xB7
-		   "BCS", "LDA", "",	"",	"LDY", "LDA", "LDX", "",
-		// 0xB8   0xB9   0xBA   0xBB   0xBC   0xBD   0xBE   0xBF
-		   "CLV", "LDA", "TSX", "",	"LDY", "LDA", "LDX", "",
-		
-		// 0xC0   0xC1   0xC2   0xC3   0xC4   0xC5   0xC6   0xC7
-		   "CPY", "CMP", "",	"",	"CPY", "CMP", "DEC", "",
-		// 0xC8   0xC9   0xCA   0xCB   0xCC   0xCD   0xCE   0xCF
-		   "INY", "CMP", "DEX", "",	"CPY", "CMP", "DEC", "",
-		
-		// 0xD0   0xD1   0xD2   0xD3   0xD4   0xD5   0xD6   0xD7
-		   "BNE", "CMP", "",	"",	"",	"CMP", "DEC", "",
-		// 0xD8   0xD9   0xDA   0xDB   0xDC   0xDD   0xDE   0xDF
-		   "CLD", "CMP", "",	"",	"",	"CMP", "DEC", "",
-		
-		// 0xE0   0xE1   0xE2   0xE3   0xE4   0xE5   0xE6   0xE7
-		   "CPX", "SBC", "",	"",	"CPX", "SBC", "INC", "",
-		// 0xE8   0xE9   0xEA   0xEB   0xEC   0xED   0xEE   0xEF
-		   "INX", "SBC", "NOP", "SBC", "CPX", "SBC", "INC", "",
-
-		// 0xF0   0xF1   0xF2   0xF3   0xF4   0xF5   0xF6   0xF7
-		   "BEQ", "SBC", "",	"",	"",	"SBC", "INC", "",
-		// 0xF8   0xF9   0xFA   0xFB   0xFC   0xFD   0xFE   0xFF
-		   "SED", "SBC", "",	"",	"",	"SBC", "INC", ""
+		//	0x00	0x01	0x02	0x03	0x04	0x05	0x06	0x07	0x08	0x09	0x0A	0x0B	0x0C	0x0D	0x0E	0x0F
+			"BRK",	"ORA",	"",		"",		"",		"ORA",	"ASL",	"",		"PHP",	"ORA",	"ASL",	"",		"",		"ORA",	"ASL",	"",
+		//	0x10	0x11	0x12	0x13	0x14	0x15	0x16	0x17	0x18	0x19	0x1A	0x1B	0x1C	0x1D	0x1E	0x1F
+			"BPL",	"ORA",	"",		"",		"",		"ORA",	"ASL",	"",		"CLC",	"ORA",	"",		"",		"",		"ORA",	"ASL",	"",
+		//	0x20	0x21	0x22	0x23	0x24	0x25	0x26	0x27	0x28	0x29	0x2A	0x2B	0x2C	0x2D	0x2E	0x2F
+			"JSR",	"AND",	"",		"",		"BIT",	"AND",	"ROL",	"",		"PLP",	"AND",	"ROL",	"",		"BIT",	"AND",	"ROL",	"",
+		//	0x30	0x31	0x32	0x33	0x34	0x35	0x36	0x37	0x38	0x39	0x3A	0x3B	0x3C	0x3D	0x3E	0x3F
+			"BMI",	"AND",	"",		"",		"",		"AND",	"ROL",	"",		"SEC",	"AND",	"",		"",		"",		"AND",	"ROL",	"",
+		//	0x40	0x41	0x42	0x43	0x44	0x45	0x46	0x47	0x48	0x49	0x4A	0x4B	0x4C	0x4D	0x4E	0x4F
+			"RTI",	"EOR",	"",		"",		"",		"EOR",	"LSR",	"",		"PHA",	"EOR",	"LSR",	"",		"JMP",	"EOR",	"LSR",	"",
+		//	0x50	0x51	0x52	0x53	0x54	0x55	0x56	0x57	0x58	0x59	0x5A	0x5B	0x5C	0x5D	0x5E	0x5F
+			"BVC",	"EOR",	"",		"",		"",		"EOR",	"LSR",	"",		"CLI",	"EOR",	"",		"",		"",		"EOR",	"LSR",	"",
+		//	0x60	0x61	0x62	0x63	0x64	0x65	0x66	0x67	0x68	0x69	0x6A	0x6B	0x6C	0x6D	0x6E	0x6F
+			"RTS",	"ADC",	"",		"",		"",		"ADC",	"ROR",	"",		"PLA",	"ADC",	"ROR",	"",		"JMP",	"ADC",	"ROR",	"",
+		//	0x70	0x71	0x72	0x73	0x74	0x75	0x76	0x77	0x78	0x79	0x7A	0x7B	0x7C	0x7D	0x7E	0x7F
+			"BVS",	"ADC",	"",		"",		"",		"ADC",	"ROR",	"",		"SEI",	"ADC",	"",		"",		"",		"ADC",	"ROR",	"",
+		//	0x80	0x81	0x82	0x83	0x84	0x85	0x86	0x87	0x88	0x89	0x8A	0x8B	0x8C	0x8D	0x8E	0x8F
+			"",		"STA",	"",		"",		"STY",	"STA",	"STX",	"",		"DEY",	"",		"TXA",	"",		"STY",	"STA",	"STX",	"",
+		//	0x90	0x91	0x92	0x93	0x94	0x95	0x96	0x97	0x98	0x99	0x9A	0x9B	0x9C	0x9D	0x9E	0x9F
+			"BCC",	"STA",	"",		"",		"STY",	"STA",	"STX",	"",		"TYA",	"STA",	"TXS",	"",		"",		"STA",	"",		"",
+		//	0xA0	0xA1	0xA2	0xA3	0xA4	0xA5	0xA6	0xA7	0xA8	0xA9	0xAA	0xAB	0xAC	0xAD	0xAE	0xAF
+			"LDY",	"LDA",	"LDX",	"",		"LDY",	"LDA",	"LDX",	"",		"TAY",	"LDA",	"TAX",	"",		"LDY",	"LDA",	"LDX",	"",
+		//	0xB0	0xB1	0xB2	0xB3	0xB4	0xB5	0xB6	0xB7	0xB8	0xB9	0xBA	0xBB	0xBC	0xBD	0xBE	0xBF
+			"BCS",	"LDA",	"",		"",		"LDY",	"LDA",	"LDX",	"",		CLV",	"LDA",	"TSX",	"",		"LDY",	"LDA",	"LDX",	"",
+		//	0xC0	0xC1	0xC2	0xC3	0xC4	0xC5	0xC6	0xC7	0xC8	0xC9	0xCA	0xCB	0xCC	0xCD	0xCE	0xCF
+			"CPY",	"CMP",	"",		"",		"CPY",	"CMP",	"DEC",	"",		"INY",	"CMP",	"DEX",	"",		"CPY",	"CMP",	"DEC",	"",
+		//	0xD0	0xD1	0xD2	0xD3	0xD4	0xD5	0xD6	0xD7	0xD8	0xD9	0xDA	0xDB	0xDC	0xDD	0xDE	0xDF
+			"BNE",	"CMP",	"",		"",		"",		"CMP",	"DEC",	"",		"CLD",	"CMP",	"",		"",		"",		"CMP",	"DEC",	"",
+		//	0xE0	0xE1	0xE2	0xE3	0xE4	0xE5	0xE6	0xE7	0xE8	0xE9	0xEA	0xEB	0xEC	0xED	0xEE	0xEF
+			"CPX",	"SBC",	"",		"",		"CPX",	"SBC",	"INC",	"",		"INX",	"SBC",	"NOP",	"SBC",	"CPX",	"SBC",	"INC",	"",
+		//	0xF0	0xF1	0xF2	0xF3	0xF4	0xF5	0xF6	0xF7	0xF8	0xF9	0xFA	0xFB	0xFC	0xFD	0xFE	0xFF
+			"BEQ",	"SBC",	"",		"",		"",		"SBC",	"INC",	"",		"SED",	"SBC",	"",		"",		"",		"SBC",	"INC",	""
 	};
 }
