@@ -51,12 +51,12 @@ public class Mapper01 : NesMapper
 
 				switch( reg )
 				{
-					// å§ŒäƒŒƒWƒXƒ^ 
+					// ä¸»åˆ¶å¾¡ãƒ¬ã‚¸ã‚¹ã‚¿ 
 					case 0x0000:
 						m_PPU.SetScrTypeMMCx( MMCx_SR_REG[ 0 ] & 0x03 );
 					break;
 
-					// CHR-BANKƒŒƒWƒXƒ^ 
+					// CHR-BANKãƒ¬ã‚¸ã‚¹ã‚¿ 
 					case 0x0001:
 						if( ( MMCx_SR_REG[ 0 ] & 0x10 ) == 0 )
 						{
@@ -72,11 +72,11 @@ public class Mapper01 : NesMapper
 						}
 					break;
 
-					// CHR-BANKƒŒƒWƒXƒ^ 
+					// CHR-BANKãƒ¬ã‚¸ã‚¹ã‚¿ 
 					case 0x0002:
 						if( ( MMCx_SR_REG[ 0 ] & 0x10 ) == 0 )
 						{
-							// 8K‚Ì‚Í‰½‚à‚µ‚Ü‚¹‚ñ 
+							// 8Kã®æ™‚ã¯ä½•ã‚‚ã—ã¾ã›ã‚“ 
 						}
 						else
 						{
@@ -87,9 +87,9 @@ public class Mapper01 : NesMapper
 					break;
 
 
-					// PRG-BANKƒŒƒWƒXƒ^ 
+					// PRG-BANKãƒ¬ã‚¸ã‚¹ã‚¿ 
 					case 0x0003:
-						// ƒoƒ“ƒN—ÌˆæƒTƒCƒY 
+						// ãƒãƒ³ã‚¯é ˜åŸŸã‚µã‚¤ã‚º 
 						if( ( MMCx_SR_REG[ 0 ] & 0x08 ) == 0 )
 						{
 							// 32K 
@@ -101,13 +101,13 @@ public class Mapper01 : NesMapper
 							// 16K 
 							if( ( MMCx_SR_REG[ 0 ] & 0x04 ) == 0 )
 							{
-								// $8000-$BFFF‚ªŒÅ’è ƒoƒ“ƒNØ‚è‘Ö‚¦‘ÎÛ‚Í$C000-$FFFF 
+								// $8000-$BFFFãŒå›ºå®š ãƒãƒ³ã‚¯åˆ‡ã‚Šæ›¿ãˆå¯¾è±¡ã¯$C000-$FFFF 
 								bank = ( MMCx_SR_REG[ 3 ] & 0x0f ) << 1;
 								m_CPU.SetPrgBank( 0 , 1 , bank + 0 , bank + 1 );
 							}
 							else
 							{
-								// $C000-$FFFF‚ªŒÅ’è ƒoƒ“ƒNØ‚è‘Ö‚¦‘ÎÛ‚Í$8000-$FFFF 
+								// $C000-$FFFFãŒå›ºå®š ãƒãƒ³ã‚¯åˆ‡ã‚Šæ›¿ãˆå¯¾è±¡ã¯$8000-$FFFF 
 								bank = ( MMCx_SR_REG[ 3 ] & 0x0f ) << 1;
 								m_CPU.SetPrgBank( bank + 0 , bank + 1 , prg - 2 , prg - 1 );
 							}

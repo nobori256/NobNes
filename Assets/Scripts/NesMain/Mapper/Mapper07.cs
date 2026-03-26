@@ -1,6 +1,6 @@
 //==========================================================================
 // AOROM/AMROM 
-//	ƒoƒgƒ‹ƒg[ƒh 
+//	ãƒãƒˆãƒ«ãƒˆãƒ¼ãƒ‰ 
 // http://wiki.nesdev.com/w/index.php/AxROM
 //==========================================================================
 using System;
@@ -19,9 +19,9 @@ public class Mapper07 : NesMapper
 
 
 	//================================================
-	//	@brief	ROM—ÌˆæƒAƒNƒZƒX 
-	//	@param	ƒAƒhƒŒƒX 
-	//	@param	’l 
+	//	@brief	ROMé ˜åŸŸã‚¢ã‚¯ã‚»ã‚¹ 
+	//	@param	ã‚¢ãƒ‰ãƒ¬ã‚¹ 
+	//	@param	å€¤ 
 	//================================================
 	public override void BankChange( ushort Addr , byte Value )
 	{
