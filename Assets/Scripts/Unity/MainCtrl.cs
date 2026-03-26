@@ -7,217 +7,302 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
 
-
+//==========================================================================
+//	@brief	エミュレータ全体の進行管理・UI制御を行うメインクラス
+//	@note	ROMのロード（.nes / .zip）、解凍処理、NesEmuのインスタンス管理、
+//			およびメッセージダイアログ等のUI表示切り替えを統括します。
+//==========================================================================
 public class MainCtrl : MonoBehaviour
 {
+	// 公開メンバ変数 (Inspector / 外部参照用) 
 	[SerializeField]
-	public GameObject m_ScrollWindowObj = null;
-	public ScrollWindow m_ScrollWindowScr = null;
-	public GameObject m_ScrollBar = null;
+	public Text			m_PreLoadRom = null;			// 最初に読み込むROM名
 
-	public GameObject m_FileViewArea = null;
-	public GameObject m_FileSelectButton = null;
-	public GameObject m_OptionButton = null;
+	public GameObject	m_ScrollWindowObj = null;		// スクロールウィンドウの親オブジェクト
+	public ScrollWindow	m_ScrollWindowScr = null;		// スクロール制御スクリプト
+	public GameObject	m_ScrollBar = null;				// スクロールバーUI
 
-	public GameObject m_MessageDialog = null;
-	public Text m_MessageDialogText = null;
+	public GameObject	m_FileViewArea = null;			// ファイルリスト表示エリア
+	public GameObject	m_FileSelectButton = null;		// ファイル選択実行ボタン
+	public GameObject	m_OptionButton = null;			// オプション設定ボタン
 
-	public GameObject m_NesTextureObj = null;
-	public GameObject m_ChrDebugObj = null;
-	public GameObject m_VramDebugObj = null;
+	public GameObject	m_MessageDialog = null;			// エラー等を表示するダイアログ
+	public Text			m_MessageDialogText = null;		// ダイアログ内のメッセージテキスト
 
-	public Canvas m_RootCanvas = null;
+	public GameObject	m_NesTextureObj = null;			// ゲーム画面描画用のRawImage
+	public GameObject	m_ChrVramDebugObj = null;		// CHRデバッグ表示用のRawImage
+	public GameObject	m_MapVramDebugObj = null;		// VRAMデバッグ表示用のRawImage
+	public GameObject	m_BgPalVramDebugObj = null;		// VRAMデバッグ表示用のRawImage
+	public GameObject	m_SprPalVramDebugObj = null;	// VRAMデバッグ表示用のRawImage
 
-	public Vector2 m_ScreenSize = Vector2.zero;
+	public Canvas		m_RootCanvas = null;			// ルートキャンバス
+	public Vector2		m_ScreenSize = Vector2.zero;	// 取得したスクリーンサイズ
 
+	// 非公開メンバ変数
+	private NesEmu m_NesEmu = null;						// 現在実行中のエミュレータ本体インスタンス
 
-	private NesEmu m_NesEmu = null;
-
-	private static MainCtrl _instance;
+	private static MainCtrl _instance;					// シングルトンインスタンス
 	public static MainCtrl instance
 	{
-		get
-		{
-			return _instance;
-		}
+		get { return _instance; }
 	}
 
+	//================================================
+	//	@brief	インスタンスの初期化
+	//================================================
 	void Awake()
 	{
 		_instance = this;
 	}
 
-
-	// Start is called before the first frame update
+	//================================================
+	//	@brief	起動時の初期設定
+	//	@note	フレームレートの固定、物理演算更新間隔の調整、
+	//			キャンバスサイズに基づいたスクリーン座標の取得を行います。
+	//================================================
 	void Start()
 	{
-		// 60フレーム固定 
+		// 描画を60フレームに固定
 		Application.targetFrameRate = 60;
 
-		PlayerPrefs.SetInt("UnitySelectMonitor", 0);
+		// 複数モニタ使用時の設定（Unity内部設定のリセット）
+		PlayerPrefs.SetInt( "UnitySelectMonitor" , 0 );
 
+		// 物理演算の更新間隔を60fpsに同期
 		Time.fixedDeltaTime = 1.0f / Application.targetFrameRate;
 
-		var rectTransform = m_RootCanvas.GetComponent<RectTransform>();
-		m_ScreenSize = rectTransform.rect.size;
+		// ルートキャンバスから論理スクリーンサイズを取得
+		if( m_RootCanvas != null )
+		{
+			var rectTransform = m_RootCanvas.GetComponent<RectTransform>();
+			m_ScreenSize = rectTransform.rect.size;
+		}
+
+		if( m_PreLoadRom != null)
+		{
+			RomLoad( m_PreLoadRom.text );
+		}
 	}
 
-	// Update is called once per frame
-	void Update()
+	//================================================
+	//	@brief	ROMの読み込み処理開始
+	//	@param	ronName 読み込むROMファイル名（拡張子付き）
+	//	@note	既存のエミュレータを破棄し、非同期でロードを開始します。
+	//================================================
+	public void RomLoad( String ronName )
 	{
-		
-	}
-	public void RomLoad(String ronName)
-	{
-		RomExit(null);
-		StartCoroutine(onClick(ronName));
+		// 現在のエミュレータを正常終了・破棄させる
+		RomExit( null );
 
+		// 読み込みコルーチンを実行
+		StartCoroutine( onClick( ronName ) );
 	}
-	public void RomExit(NesMain.ErrorResult errorCode)
+
+	//================================================
+	//	@brief	エミュレータの終了・破棄処理
+	//	@param	errorCode NESエンジン側から返されるエラー情報。正常終了時はnull。
+	//	@note	NesEmuインスタンスを破棄し、エラーがある場合はダイアログ、
+	//			ない場合はファイルリスト画面へ戻します。
+	//================================================
+	public void RomExit( NesMain.ErrorResult errorCode )
 	{
 		var code = 0;
 		var type = 0;
 		var flag = false;
 
-		if (errorCode != null)
+		// エラー情報の解析
+		if( errorCode != null )
 		{
 			code = errorCode.ErrorCode;
 			type = errorCode.ErrorType;
 			flag = true;
 		}
-		if (m_NesEmu != null)
+
+		// 実行中のエミュレータオブジェクトを破棄
+		if( m_NesEmu != null )
+		{
 			m_NesEmu.DestroyEmu();
-//			Destroy(m_NesEmu.gameObject);
+		}
 		m_NesEmu = null;
 
-		if(flag)
+		// 画面の遷移制御
+		if( flag )
 		{
-			switch(type)
+			// エラー種別に応じたメッセージ表示
+			switch( type )
 			{
 				case -1:
 					m_MessageDialogText.text = "Mapper is not supported.(" + code + ")";
-					break;
+				break;
 				case -2:
-					m_MessageDialogText.text = "undefined instruction.("+ code + ")";
-					break;
+					m_MessageDialogText.text = "undefined instruction.(" + code + ")";
+				break;
 			}
-			m_MessageDialog.SetActive(true);
+			m_MessageDialog.SetActive( true );
 		}
 		else
 		{
-			MainCtrl.instance.m_FileViewArea.SetActive(true);
+			// 正常時：ファイルリストを再表示
+			if( m_FileViewArea != null )
+				m_FileViewArea.SetActive( true );
 		}
 	}
 
-	public IEnumerator onClick(String ronName)
+	//================================================
+	//	@brief	ROMロードの非同期シーケンス
+	//	@param	ronName 処理対象のファイル名
+	//	@note	拡張子がzipの場合は解凍処理を、nesの場合は直接パス生成を行い
+	//			最終的にNesEmuの生成とセットアップを行います。
+	//================================================
+	public IEnumerator onClick( String ronName )
 	{
-		string ext = Path.GetExtension(ronName).ToLower();
+		string ext = Path.GetExtension( ronName ).ToLower();
 		string loadFilePath = "";
 
-		if (ext == ".nes")
+		// 拡張子判定
+		if( ext == ".nes" )
 		{
-			// nesファイルの場合：TMP_PATHにあるものとする
-			loadFilePath = Path.Combine(NesDefine.TMP_PATH, ronName);
-			
-			// もしTMPになければROMを探す（一応のセーフティ）
-			if (!File.Exists(loadFilePath) && File.Exists(Path.Combine(NesDefine.ROM_PATH, ronName)))
+			// .nes：一時ディレクトリ(TMP)を確認し、なければROMフォルダからパスを生成
+			loadFilePath = Path.Combine( NesDefine.TMP_PATH , ronName );
+
+			if( !File.Exists( loadFilePath ) && File.Exists( Path.Combine( NesDefine.ROM_PATH , ronName ) ) )
 			{
-				loadFilePath = Path.Combine(NesDefine.ROM_PATH, ronName);
+				loadFilePath = Path.Combine( NesDefine.ROM_PATH , ronName );
 			}
 		}
-		else if (ext == ".zip")
+		else if( ext == ".zip" )
 		{
-			// zipファイルの場合：ROM_PATHにあるものとする
-			string zipPath = Path.Combine(NesDefine.ROM_PATH, ronName);
+			// .zip：ダウンロードおよび解凍プロセス
+			string zipPath = Path.Combine( NesDefine.ROM_PATH , ronName );
 
-			// ローカルになければダウンロード
-			if (!File.Exists(zipPath))
+			// ローカルにZIPがない場合はサーバーから取得
+			if( !File.Exists( zipPath ) )
 			{
-				yield return StartCoroutine(Download(NesDefine.DOWNLOAD_URL, ronName, NesDefine.ROM_PATH));
+				yield return StartCoroutine(Download( NesDefine.DOWNLOAD_URL , ronName , NesDefine.ROM_PATH ) );
 			}
 
-			// TMPを掃除して解凍
+			// 解凍先(TMP)を掃除し、文字コードを指定して解凍実行
 			ClearTmpDirectory();
 			ICSharpCode.SharpZipLib.Zip.ZipConstants.DefaultCodePage = System.Text.Encoding.UTF8.CodePage;
-			DecompressFilesByCSharpZip(zipPath, NesDefine.TMP_PATH);
+			DecompressFilesByCSharpZip( zipPath, NesDefine.TMP_PATH );
 
-			// 解凍されたnesファイルのパスを特定（zip名と同じnesファイルと仮定）
-			loadFilePath = Path.ChangeExtension(Path.Combine(NesDefine.TMP_PATH, ronName), ".nes");
+			// 解凍された.nesファイルのパスを確定
+			loadFilePath = Path.ChangeExtension( Path.Combine( NesDefine.TMP_PATH , ronName ) , ".nes" );
 		}
 
-		// ロード実行
-		if (File.Exists(loadFilePath))
+		// --- 実ファイルの存在確認とエミュレータ起動 ---
+		if( File.Exists( loadFilePath ) )
 		{
-			m_NesEmu = NesEmu.Load(this.gameObject);
-			m_NesEmu.Setup(loadFilePath);
-			MainCtrl.instance.m_FileViewArea.SetActive(false);
+			m_NesEmu = NesEmu.Load( this.gameObject );
+			m_NesEmu.Setup( loadFilePath );
+
+			// ゲームが始まったらファイルリストを非表示にする
+			if( m_FileViewArea != null )
+				m_FileViewArea.SetActive( false );
 		}
 		else
 		{
-			Debug.LogError("ROM file not found: " + loadFilePath);
+			Debug.LogWarning( "ROM file not found: " + loadFilePath );
 		}
-//		m_IsLoading = false;
+
 		yield return null;
 	}
 
-// ファイル削除処理をメソッド化して整理
+	//================================================
+	//	@brief	一時ディレクトリ内のファイルクリーンアップ
+	//	@note	解凍前等に、TMP_PATH内の全ファイルを物理削除します。
+	//================================================
 	private void ClearTmpDirectory()
 	{
-		string[] filePaths = Directory.GetFiles(NesDefine.TMP_PATH);
-		foreach (string filePath in filePaths)
+		if( !Directory.Exists( NesDefine.TMP_PATH ) )
+			return;
+
+		string[] filePaths = Directory.GetFiles( NesDefine.TMP_PATH );
+		foreach( string filePath in filePaths )
 		{
-			File.SetAttributes(filePath, FileAttributes.Normal);
-			File.Delete(filePath);
+			try
+			{
+				File.SetAttributes( filePath , FileAttributes.Normal );
+				File.Delete( filePath );
+			}
+			catch( Exception e )
+			{
+				Debug.LogWarning( "Delete failed: " + filePath + " (" + e.Message + ")" );
+			}
 		}
 	}
 
 	//================================================
-	//	@brief	
+	//	@brief	サーバーからのファイルダウンロード
+	//	@param	url ダウンロード元のベースURL
+	//	@param	filename 対象のファイル名
+	//	@param	savePath 保存先のディレクトリパス
 	//================================================
-	private IEnumerator Download(string url, string filename, string savePath)
+	private IEnumerator Download( string url , string filename , string savePath )
 	{
-		var uri = new Uri(url + "/" + filename);
-		Debug.Log(uri);
+		var uri = new Uri( url + "/" + filename );
+		Debug.Log( "Download starting: " + uri );
 		yield return null;
 
-		var www = Html.Instance.GET(uri.AbsoluteUri);
-		while (!www.isDone)
+		// 自作クラスHtml.Instance経由でGETリクエストを送信
+		var www = Html.Instance.GET( uri.AbsoluteUri );
+		while( !www.isDone )
 			yield return null;
 
-		File.WriteAllBytes(savePath + "/" + filename, www.bytes);
+		// 取得したデータを保存
+		File.WriteAllBytes( savePath + "/" + filename , www.bytes );
 	}
-	// CSharpZip によるファイル/ディレクトリの解凍
-	// zipFileName : ZIP ファイル名（フルパス可）
-	// dirName	 : 解凍先のディレクトリ名
-	private void DecompressFilesByCSharpZip(string zipFileName, string dirName)
+
+	//================================================
+	//	@brief	CSharpZipLibを使用した解凍処理の実装
+	//	@param	zipFileName ZIPファイルへのフルパス
+	//	@param	dirName 解凍先ディレクトリへのパス
+	//================================================
+	private void DecompressFilesByCSharpZip( string zipFileName , string dirName )
 	{
 		var fastZip = new FastZip();
 		fastZip.CreateEmptyDirectories = true;
 		fastZip.RestoreAttributesOnExtract = false;
 		fastZip.RestoreDateTimeOnExtract = true;
 
-		fastZip.ExtractZip(zipFileName, dirName, FastZip.Overwrite.Prompt, new FastZip.ConfirmOverwriteDelegate(fastZip_ConfirmOverwrite), null, null, true);
+		// 解凍実行
+		fastZip.ExtractZip(zipFileName, dirName, FastZip.Overwrite.Prompt, 
+			new FastZip.ConfirmOverwriteDelegate( fastZip_ConfirmOverwrite ) , null , null , true );
 	}
-	// 解凍先に同名ファイルが存在するときの処理を実行するデリゲート
-	// 上書きするとき true、しないとき false を返す
-	private bool fastZip_ConfirmOverwrite(string fileName)
+
+	//================================================
+	//	@brief	解凍時のファイル上書き確認用デリゲート
+	//	@return	常にtrue（強制的に上書きを行う）
+	//================================================
+	private bool fastZip_ConfirmOverwrite( string fileName )
 	{
 		return true;
 	}
 
+	//================================================
+	//	@brief	エラーダイアログ上のOKボタン押下時処理
+	//================================================
 	public void onDialogButtonClick()
 	{
-		m_MessageDialog.SetActive(false);
-		MainCtrl.instance.m_FileViewArea.SetActive(true);
+		m_MessageDialog.SetActive( false );
+		if( m_FileViewArea != null )
+			m_FileViewArea.SetActive( true );
 	}
 
+	//================================================
+	//	@brief	ファイル閲覧画面の「戻る」ボタン押下時処理
+	//================================================
 	public void onFileViewWindouReturnButtonClick()
 	{
-		MainCtrl.instance.m_FileViewArea.SetActive(false);
+		if( m_FileViewArea != null )
+			m_FileViewArea.SetActive( false );
 	}
 
+	//================================================
+	//	@brief	オプションメニューボタン押下時処理
+	//================================================
 	public void onOptionButtonClick()
 	{
-
+		// TODO: 設定画面の表示ロジック等
 	}
 }

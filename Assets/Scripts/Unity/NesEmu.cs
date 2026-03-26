@@ -13,8 +13,8 @@ public class NesEmu : MonoBehaviour
 	private GameObject				m_MainCtrlObj = null;
 
 	public	String					m_RomName = null;
-	public String					m_MapperNum = null;
-	public float					m_TimeScale = 1.0f;
+	public	String					m_MapperNum = null;
+	public	float					m_TimeScale = 1.0f;
 	public	NesMain					m_NesMain = null;
 
 	private	bool					m_DrawEmuTex = true;
@@ -22,6 +22,7 @@ public class NesEmu : MonoBehaviour
 	// デバッグフラグ
 	private	bool					m_DrawChrTex = true;
 	private	bool					m_DrawMapTex = true;
+    private	bool					m_DrawPalTex = true;
 
 	// メインテクスチャ
 	private	Texture2D				m_EmuTex = null;
@@ -31,12 +32,20 @@ public class NesEmu : MonoBehaviour
 	private	IntPtr					m_EmuPixPtr = IntPtr.Zero;
 
 	// キャラクタV-RAM用テクスチャ (128x256)
-	public Texture2D				m_ChrTex;
-	private Color32[]				m_ChrPix = null;
+	public	Texture2D				m_ChrTex;
+	private	Color32[]				m_ChrPix = null;
 
 	// MAP-VRAM用テクスチャ (512x480)
-	public Texture2D				m_MapTex;
-	private Color32[]				m_MapPix;
+	public	Texture2D				m_MapTex;
+	private	Color32[]				m_MapPix;
+
+	// パレット用テクスチャ (16x1) 
+    public	Texture2D				m_BgPalTex;
+    private	Color32[]				m_BgPalPix;
+
+    public	Texture2D				m_SprPalTex;
+    private	Color32[]				m_SprPalPix;
+
 
 	public static NesEmu Load(GameObject parent)
 	{
@@ -83,7 +92,7 @@ public class NesEmu : MonoBehaviour
 		m_ChrPix = new Color32[ 128 * 256 ]; // newで確保
 
 		// UIへ接続
-		MainCtrl.instance.m_ChrDebugObj.GetComponent<RawImage>().texture = m_ChrTex;
+		MainCtrl.instance.m_ChrVramDebugObj.GetComponent<RawImage>().texture = m_ChrTex;
 
 
 
@@ -93,8 +102,22 @@ public class NesEmu : MonoBehaviour
 		m_MapPix = new Color32[ 512 * 480 ];
 
 		// UIへ接続
-		MainCtrl.instance.m_VramDebugObj.GetComponent<RawImage>().texture = m_MapTex;
-   }
+		MainCtrl.instance.m_MapVramDebugObj.GetComponent<RawImage>().texture = m_MapTex;
+
+
+
+		// BGパレットデバッグ (4x4) 
+		m_BgPalTex = new Texture2D( 4 , 4 , TextureFormat.RGBA32 , false );
+		m_BgPalTex.filterMode = FilterMode.Point;
+		m_BgPalPix = new Color32[ 4 * 4 ];
+		MainCtrl.instance.m_BgPalVramDebugObj.GetComponent<RawImage>().texture = m_BgPalTex;
+
+		// SPRパレットデバッグ (4x4) 
+		m_SprPalTex = new Texture2D( 4 , 4 , TextureFormat.RGBA32 , false );
+		m_SprPalTex.filterMode = FilterMode.Point;
+		m_SprPalPix = new Color32[ 4 * 4 ];
+		MainCtrl.instance.m_SprPalVramDebugObj.GetComponent<RawImage>().texture = m_SprPalTex;
+	}
 
 	//================================================
 	//	@brief 
@@ -139,6 +162,13 @@ public class NesEmu : MonoBehaviour
 		// MAP-VRAMを描画
 		if( m_DrawMapTex )
 			DrawMapTex();
+
+		// SPR-VRAMを描画
+		if( m_DrawPalTex )
+		{
+			DrawBgPalTex();
+			DrawSprPalTex();
+		}
 	}
 
 
@@ -497,11 +527,13 @@ public class NesEmu : MonoBehaviour
 		if ((cpu.loopy_v & 0x0800) != 0) scrollY += 240;
 
 		// 赤い枠線を描画（簡易的な矩形描画）
-		for (int w = 0; w < 256; w++) {
+		for (int w = 0; w < 256; w++)
+		{
 			DrawDebugPixel(scrollX + w, scrollY, new Color32(255, 0, 0, 255));		   // 上辺
 			DrawDebugPixel(scrollX + w, scrollY + 239, new Color32(255, 0, 0, 255));	 // 下辺
 		}
-		for (int h = 0; h < 240; h++) {
+		for (int h = 0; h < 240; h++)
+		{
 			DrawDebugPixel(scrollX, scrollY + h, new Color32(255, 0, 0, 255));		   // 左辺
 			DrawDebugPixel(scrollX + 255, scrollY + h, new Color32(255, 0, 0, 255));	 // 右辺
 		}
@@ -510,7 +542,60 @@ public class NesEmu : MonoBehaviour
 		m_MapTex.Apply();
 	}
 
-	private void DrawDebugPixel(int x, int y, Color32 col) {
+	//==========================================================================
+	//	@brief	BG/SPRパレット(各4色x4セット)を 4x4 テクスチャに描画します
+	//==========================================================================
+	unsafe public void DrawBgPalTex()
+	{
+		if( m_NesMain == null )
+			return;
+		var ppu = m_NesMain.m_PPU;
+
+		// BGパレット ($3F00 ～ $3F0F)
+		for( int palNo=0 ; palNo<4 ; palNo++ )
+		{
+			for( int colNo=0 ; colNo<4 ; colNo++ )
+			{
+				byte colorIdx = ppu.ReadEx( (ushort)(0x3F00 + ( palNo * 4 ) + colNo ) );
+
+				int x = colNo;
+				int y = 3 - palNo; // 上から順に表示するため反転
+				m_BgPalPix[ y * 4 + x ] = NesPPU.T_COLOR32[ colorIdx & 0x3F ];
+			}
+		}
+		m_BgPalTex.SetPixels32( m_BgPalPix );
+		m_BgPalTex.Apply();
+	}
+
+
+	//==========================================================================
+	//	@brief	BG/SPRパレット(各4色x4セット)を 4x4 テクスチャに描画します
+	//==========================================================================
+	unsafe public void DrawSprPalTex()
+	{
+		if( m_NesMain == null )
+			return;
+		var ppu = m_NesMain.m_PPU;
+
+		// SPRパレット ($3F10 ～ $3F1F)
+		for( int palNo=0 ; palNo<4 ; palNo++ )
+		{
+			for( int colNo=0 ; colNo<4 ; colNo++ )
+			{
+				byte colorIdx = ppu.ReadEx( (ushort)( 0x3F10 +  (palNo * 4 ) + colNo ) );
+
+				int x = colNo;
+				int y = 3 - palNo; // 上から順に表示するため反転
+				m_SprPalPix[ y * 4 + x ] = NesPPU.T_COLOR32[ colorIdx & 0x3F ];
+			}
+		}
+		m_SprPalTex.SetPixels32( m_SprPalPix );
+		m_SprPalTex.Apply();
+	}
+
+
+	private void DrawDebugPixel(int x, int y, Color32 col)
+	{
 		// VRAM空間（512x480）からはみ出さないようにラッピング処理
 		x %= 512;
 		y %= 480;
