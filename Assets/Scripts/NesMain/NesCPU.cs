@@ -203,11 +203,11 @@ public class NesCPU
 		{
 			m_StaN = value & N_FLAG;
 			m_StaV = value & V_FLAG;
-			m_StaR = 1;
+			m_StaR = R_FLAG;
 			m_StaB = value & B_FLAG;
 			m_StaD = value & D_FLAG;
 			m_StaI = value & I_FLAG;
-			m_StaZ = value & Z_FLAG;
+			m_StaZ = ( ( value & Z_FLAG ) != 0 ) ? 1 : 0;
 			m_StaC = value & C_FLAG;
 		}
 	}
@@ -225,7 +225,7 @@ public class NesCPU
 		get { return ( ( m_StaV & V_FLAG ) == 0 )? 0:1; }
 		set { m_StaV = value; }
 	}
-	private int				m_StaR = 1;
+	private int				m_StaR = R_FLAG;
 	public int				STA_R
 	{
 		get { return ( ( m_StaR & R_FLAG ) == 0 )? 0:1; }
@@ -304,6 +304,35 @@ public class NesCPU
 
 	public int[]			G_PadReadNo = new int[ 2 ];							// 現在読み進んでいるボタン位置 
 	public byte[,]			m_PadData = new byte[ 2 , (int)PAD.NES_PAD_MAX ];	// ボタン情報 
+	private int				m_PadStrobe = 0;									// $4016 bit0 に最後に書かれた値
+
+	// 現在の入力状態をシフトレジスタへ取り込む
+	private void PadLatch()
+	{
+		for( int cnt=0 ; cnt<(int)PAD.NES_PAD_MAX ; cnt++ )
+		{
+			m_PadData[ 0 , cnt ] = m_NES.m_PadData[ 0 , cnt ];
+			m_PadData[ 1 , cnt ] = m_NES.m_PadData[ 1 , cnt ];
+		}
+	}
+
+	// $4016/$4017 の読み出し
+	// ストロボ中は常にAボタンを返し、8ボタン読み切った後は純正パッド同様 1 を返す
+	private byte PadRead( int padNo )
+	{
+		if( m_PadStrobe == 1 )
+		{
+			PadLatch();
+			return m_PadData[ padNo , (int)PAD.NES_PAD_A ];
+		}
+
+		if( G_PadReadNo[ padNo ] >= (int)PAD.NES_PAD_MAX )
+			return 1;
+
+		byte value = m_PadData[ padNo , G_PadReadNo[ padNo ] ];
+		G_PadReadNo[ padNo ] += 1;
+		return value;
+	}
 
 
 
@@ -390,9 +419,17 @@ public class NesCPU
 		m_NES = _nes;
 		m_PPU = _ppu;
 		m_APU = _apu;
+		SetSramBank();
+		m_Error = 0;
+	}
+
+	// $6000-$7FFF をROMイメージ末尾に確保したRAM領域へ割り当てる
+	// マッパがこの領域にROMを割り当てた場合は m_SramWritable を false にして書き込みを無視する
+	public bool				m_SramWritable = true;
+	public void SetSramBank()
+	{
 		m_BankOffset[6] = m_NES.m_RomImage.Length - 0x2000;
 		m_BankOffset[7] = m_NES.m_RomImage.Length - 0x1000;
-		m_Error = 0;
 	}
 
 	//================================================
@@ -464,7 +501,7 @@ public class NesCPU
 		REG_A = 0;
 		REG_X = 0;
 		REG_Y = 0;
-		REG_SP = 0xFF;
+		REG_SP = 0xFD;
 
 		// ６５０２はシステムリセット後，割り込み禁止フラグ（I フラグ)を１にセットし，
 		// ブレイクコマンドフラグ（B フラグ)を０にクリアします．その後メモリ空間の
@@ -599,19 +636,11 @@ public class NesCPU
 		}
 		else if( addr == REG_JOYPAD1 )
 		{
-			int value = m_PadData[ 0 , G_PadReadNo[ 0 ] ];
-			G_PadReadNo[ 0 ] += 1;
-			if( G_PadReadNo[ 0 ] >= (int)PAD.NES_PAD_MAX )
-				G_PadReadNo[ 0 ] -= 1;
-			return (byte)value;
+			return PadRead( 0 );
 		}
 		else if( addr == REG_JOYPAD2 )
 		{
-			int value = m_PadData[ 1 , G_PadReadNo[ 1 ] ];
-			G_PadReadNo[ 1 ] += 1;
-			if( G_PadReadNo[ 1 ] >= (int)PAD.NES_PAD_MAX )
-				G_PadReadNo[ 1 ] -= 1;
-			return (byte)value;
+			return PadRead( 1 );
 		}
 		return m_Mem[ addr ];
 	}
@@ -773,13 +802,17 @@ public class NesCPU
 			// 0ビット目が「Strobe（ストロボ）フラグ」
 			int strobe = value & 1;
 
+			bool fallingEdge = ( m_PadStrobe == 1 ) && ( strobe == 0 );
+			m_PadStrobe = strobe;
+
 			if( strobe == 1 )
 			{
 				// ストロボが1の間は、読み込みポインタを常に先頭（Aボタン）に固定し続ける
 				G_PadReadNo[ 0 ] = 0;
 				G_PadReadNo[ 1 ] = 0;
+				PadLatch();
 			}
-			else
+			else if( fallingEdge )
 			{
 				// 1から0に変化した瞬間に、その時点の最新のパッド入力を固定する
 				// ※本来はここでNesMainの入力状態をm_PadDataにコピーするのが実機に近い挙動
@@ -796,7 +829,8 @@ public class NesCPU
 		}
 		else if (addr >= 0x6000)
 		{
-			m_NES.m_RomImage[(addr & 0x0FFF) + m_BankOffset[addr >> 12]] = (byte)value;
+			if( m_SramWritable )
+				m_NES.m_RomImage[(addr & 0x0FFF) + m_BankOffset[addr >> 12]] = (byte)value;
 		}
 
 		else
@@ -952,8 +986,10 @@ public class NesCPU
 	//================================================
 	ushort POP_SP16()
 	{
-		REG_SP += 2;
-		return (ushort)( Read08( (ushort)( 0x0100 + ( REG_SP - 1 ) ) ) + ( Read08( (ushort)( 0x0100 + REG_SP ) ) << 8 ) );
+		// SPは$FF→$00で回り込むので、1byteずつ取り出す
+		int low = POP_SP();
+		int high = POP_SP();
+		return (ushort)( low + ( high << 8 ) );
 	}
 
 
@@ -1092,7 +1128,7 @@ public class NesCPU
 		int value = REG_A + data + STA_C;
 
 		// Vフラグ: 「同じ符号同士を足したのに、結果の符号が変わった」場合にセット
-		STA_V = (((REG_A ^ value) & (data ^ value) & 0x80) != 0) ? 1 : 0;
+		STA_V = (((REG_A ^ value) & (data ^ value) & 0x80) != 0) ? V_FLAG : 0;
 
 		// Cフラグ: 8ビット（255）を超えたらキャリー
 		STA_C = (value > 0xFF) ? 1 : 0;
@@ -1377,7 +1413,7 @@ public class NesCPU
 		int value = REG_A - data - (1 - STA_C);
 
 		// Vフラグ: 加算と同様のロジック（データの補数との比較）
-		STA_V = (((REG_A ^ value) & (REG_A ^ data) & 0x80) != 0) ? 1 : 0;
+		STA_V = (((REG_A ^ value) & (REG_A ^ data) & 0x80) != 0) ? V_FLAG : 0;
 
 		// Cフラグ: 結果が0以上ならキャリーセット（ボロー（借用）がない状態）
 		STA_C = (value >= 0) ? 1 : 0;
@@ -1401,7 +1437,7 @@ public class NesCPU
 		if( flag )
 		{
 			// 分岐前のPC上位バイトを保持（ページ跨ぎ判定用）
-			int oldPage = REG_PC & 0xFF00;
+			int oldPage = ( REG_PC + 2 ) & 0xFF00;
 
 			// 現在のPCは「命令(1byte) + オペランド(1byte)」を読み終えた直後なので、
 			// そこから相対アドレス(m_Imm1)分ジャンプする
@@ -1437,7 +1473,7 @@ public class NesCPU
 		STA_I = I_FLAG;			// 割り込み禁止フラグON 
 
 		REG_PC = Read16( NMI_VECTOR );
-		AddCpuCycle( 6 );
+		AddCpuCycle( 7 );
 	}
 
 	//================================================
@@ -1455,7 +1491,7 @@ public class NesCPU
 		STA_I = I_FLAG;			// 割り込み禁止フラグON 
 
 		REG_PC = Read16( IRQ_VECTOR );
-		AddCpuCycle( 6 );
+		AddCpuCycle( 7 );
 	}
 
 
@@ -1481,6 +1517,9 @@ public class NesCPU
 		// PPUの描画ラインとスプライト0ヒットフラグをリセット
 		m_PPU.m_DrawLine = 0;
 		m_PPU.m_Spr0HitEnd = false;
+
+		// APUにフレームの開始（サイクルの巻き戻し）を通知
+		m_APU.StartFrame();
 
 		var oldSycle = 0;
 		bool frameEnd = false; // whileループ制御用
@@ -3212,6 +3251,7 @@ public class NesCPU
 				//================================================
 				case 0xD8:
 				{
+					STA_D = 0;
 					REG_PC += 1;
 					AddCpuCycle( 2 );
 				}
@@ -3259,6 +3299,7 @@ public class NesCPU
 				//================================================
 				case 0xF8:
 				{
+					STA_D = D_FLAG;
 					REG_PC += 1;
 					AddCpuCycle( 2 );
 				}
@@ -3439,7 +3480,7 @@ public class NesCPU
 
 			// 水平同期処理（1ライン分のクロックが経過したかチェック）
 			// CPU_CYCLE_DEF は 1ラインあたりのクロック数(約113.6)
-			while( CPU_CYCLE >= (int)( CPU_CYCLE_DEF * ( m_ScanLine + 1 ) ) )
+			while( CPU_CYCLE * 3 >= 341 * ( m_ScanLine + 1 ) )
 			{
 				// PPUの1ライン描画実行
 				m_PPU.PPU_MakeLineBuff();
@@ -3478,7 +3519,9 @@ public class NesCPU
 			}
 
 			// 外部割り込み (IRQ) のチェック
-			if( m_IrqReq )
+			// Iフラグが立っている間は要求を保持し、解除された時点で受け付ける
+			// APUのIRQはレベル信号なので、$4015読み出し等で下ろされるまで要求し続ける
+			if( ( m_IrqReq || m_ApuIrqReq || m_DpcmIrqReq ) && STA_I == 0 )
 			{
 				m_IrqReq = false;
 				int irqSycle = CPU_CYCLE;
@@ -3489,7 +3532,6 @@ public class NesCPU
 
 		// フレーム終了後のオーディオ最終同期
 		m_APU.Update( CPU_CYCLE );
-		m_APU.AddEvent( CPU_CYCLE , 0x00FF , 0 );
 		m_APU.SyncAudio( CPU_CYCLE );
 
 		m_Frame += 1;

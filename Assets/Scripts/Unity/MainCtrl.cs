@@ -78,6 +78,12 @@ public class MainCtrl : MonoBehaviour
 			m_ScreenSize = rectTransform.rect.size;
 		}
 
+		// 画面端のボタンがノッチや角の丸みに掛かって押せないことがあるので、セーフエリアの内側へずらす
+		if( m_FileSelectButton != null && m_FileSelectButton.GetComponent<SafeAreaOffset>() == null )
+			m_FileSelectButton.AddComponent<SafeAreaOffset>();
+		if( m_OptionButton != null && m_OptionButton.GetComponent<SafeAreaOffset>() == null )
+			m_OptionButton.AddComponent<SafeAreaOffset>();
+
 		if( m_PreLoadRom != null)
 		{
 			RomLoad( m_PreLoadRom.text );
@@ -159,6 +165,10 @@ public class MainCtrl : MonoBehaviour
 		string ext = Path.GetExtension( ronName ).ToLower();
 		string loadFilePath = "";
 
+		// 保存先・解凍先が無いと書き込みで例外になるため、先に作成しておく
+		Directory.CreateDirectory( NesDefine.ROM_PATH );
+		Directory.CreateDirectory( NesDefine.TMP_PATH );
+
 		// 拡張子判定
 		if( ext == ".nes" )
 		{
@@ -178,16 +188,33 @@ public class MainCtrl : MonoBehaviour
 			// ローカルにZIPがない場合はサーバーから取得
 			if( !File.Exists( zipPath ) )
 			{
-				yield return StartCoroutine(Download( NesDefine.DOWNLOAD_URL , ronName , NesDefine.ROM_PATH ) );
+				bool downloaded = false;
+				yield return StartCoroutine(Download( NesDefine.DOWNLOAD_URL , ronName , NesDefine.ROM_PATH , result => downloaded = result ) );
+				if( !downloaded )
+				{
+					ShowMessage( "Download failed.(" + ronName + ")" );
+					yield break;
+				}
 			}
 
 			// 解凍先(TMP)を掃除し、文字コードを指定して解凍実行
 			ClearTmpDirectory();
 			ICSharpCode.SharpZipLib.Zip.ZipConstants.DefaultCodePage = System.Text.Encoding.UTF8.CodePage;
-			DecompressFilesByCSharpZip( zipPath, NesDefine.TMP_PATH );
+			try
+			{
+				DecompressFilesByCSharpZip( zipPath, NesDefine.TMP_PATH );
+			}
+			catch( Exception e )
+			{
+				// 壊れたZIPを残すと次回もFile.Existsで再利用されてしまうので削除する
+				Debug.LogWarning( "Unzip failed: " + zipPath + " (" + e.Message + ")" );
+				File.Delete( zipPath );
+				ShowMessage( "Unzip failed.(" + ronName + ")" );
+				yield break;
+			}
 
 			// 解凍された.nesファイルのパスを確定
-			loadFilePath = Path.ChangeExtension( Path.Combine( NesDefine.TMP_PATH , ronName ) , ".nes" );
+			loadFilePath = FindNesFile( NesDefine.TMP_PATH , ronName );
 		}
 
 		// --- 実ファイルの存在確認とエミュレータ起動 ---
@@ -237,8 +264,9 @@ public class MainCtrl : MonoBehaviour
 	//	@param	url ダウンロード元のベースURL
 	//	@param	filename 対象のファイル名
 	//	@param	savePath 保存先のディレクトリパス
+	//	@param	onComplete 保存まで成功したらtrueで呼ばれる
 	//================================================
-	private IEnumerator Download( string url , string filename , string savePath )
+	private IEnumerator Download( string url , string filename , string savePath , Action<bool> onComplete )
 	{
 		var uri = new Uri( url + "/" + filename );
 		Debug.Log( "Download starting: " + uri );
@@ -249,8 +277,53 @@ public class MainCtrl : MonoBehaviour
 		while( !www.isDone )
 			yield return null;
 
+		// 通信エラーや空データを保存すると、壊れたZIPがキャッシュとして残り続ける
+		if( !string.IsNullOrEmpty( www.error ) || www.bytes == null || www.bytes.Length == 0 )
+		{
+			Debug.LogWarning( "Download failed: " + uri + " (" + www.error + ")" );
+			onComplete( false );
+			yield break;
+		}
+
 		// 取得したデータを保存
-		File.WriteAllBytes( savePath + "/" + filename , www.bytes );
+		File.WriteAllBytes( Path.Combine( savePath , filename ) , www.bytes );
+		onComplete( true );
+	}
+
+	//================================================
+	//	@brief	解凍先から読み込む.nesファイルを探す
+	//	@param	dirName 解凍先ディレクトリへのパス
+	//	@param	zipName 元のZIPファイル名
+	//	@note	実機(Android等)のファイルシステムは大文字小文字を区別するため、
+	//			拡張子・ファイル名とも大文字小文字を無視して比較します。
+	//			ZIP名と同名のものが無ければ、最初に見つかった.nesを使います。
+	//================================================
+	private string FindNesFile( string dirName , string zipName )
+	{
+		string baseName = Path.GetFileNameWithoutExtension( zipName );
+		string found = "";
+
+		foreach( string filePath in Directory.GetFiles( dirName ) )
+		{
+			if( !string.Equals( Path.GetExtension( filePath ) , ".nes" , StringComparison.OrdinalIgnoreCase ) )
+				continue;
+
+			if( string.Equals( Path.GetFileNameWithoutExtension( filePath ) , baseName , StringComparison.OrdinalIgnoreCase ) )
+				return filePath;
+
+			if( found == "" )
+				found = filePath;
+		}
+		return found;
+	}
+
+	//================================================
+	//	@brief	メッセージダイアログの表示
+	//================================================
+	private void ShowMessage( string message )
+	{
+		m_MessageDialogText.text = message;
+		m_MessageDialog.SetActive( true );
 	}
 
 	//================================================

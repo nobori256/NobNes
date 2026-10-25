@@ -11,12 +11,12 @@ using System;
 //==========================================================================
 public class Mapper04 : NesMapper
 {
-    public int Mapper4ChrAddressSelect;
-    public int Mapper4CommandNumber;
-    public int Mapper4PRGAddressSelect;
-    public uint TimerIrqCount;
-    public bool TimerIrqEnabled;
-    public uint TimerIrqReload;
+    private byte[] m_Reg = new byte[8];         // R0-R7 バンクレジスタ
+    private int m_BankSelect;                   // $8000 に書かれた値（bit0-2:対象レジスタ bit6:PRGモード bit7:CHR反転）
+    private int m_IrqLatch;                     // $C000 リロード値
+    private int m_IrqCounter;                   // スキャンラインカウンタ
+    private bool m_IrqReload;                   // $C001 による次回リロード要求
+    private bool m_IrqEnable;                   // $E000/$E001
 
 
     //================================================
@@ -24,12 +24,23 @@ public class Mapper04 : NesMapper
     //================================================
     public override void BankInit()
     {
-        int prg = m_PrgRomBankCount * 2;
+        m_Reg[0] = 0;
+        m_Reg[1] = 2;
+        m_Reg[2] = 4;
+        m_Reg[3] = 5;
+        m_Reg[4] = 6;
+        m_Reg[5] = 7;
+        m_Reg[6] = 0;
+        m_Reg[7] = 1;
+        m_BankSelect = 0;
 
-        m_CPU.SetPrgBank8K(1, prg - 1);
-        Mapper4PRGAddressSelect = 0;
-        Mapper4ChrAddressSelect = 0;
-        m_PPU.SetChrBank(0, 1, 2, 3, 4, 5, 6, 7);
+        m_IrqLatch = 0;
+        m_IrqCounter = 0;
+        m_IrqReload = false;
+        m_IrqEnable = false;
+
+        SetBankCpu();
+        SetBankPpu();
     }
 
 
@@ -41,122 +52,104 @@ public class Mapper04 : NesMapper
     //================================================
     public override void BankChange(ushort address, byte data)
     {
-        if (address == 0x8000)
+        switch (address & 0xE001)
         {
-            Mapper4CommandNumber = data & 0x7;
-            Mapper4PRGAddressSelect = data & 0x40;
-            Mapper4ChrAddressSelect = data & 0x80;
-        }
-        else if (address == 0x8001)
-        {
-            if (Mapper4CommandNumber == 0)
-            {
-                data = (byte)(data - (data % 2));
-                if (Mapper4ChrAddressSelect == 0)
-                    m_PPU.SetChrBank2K(0, data);
-                else
-                    m_PPU.SetChrBank2K(2, data);
-            }
-            else if (Mapper4CommandNumber == 1)
-            {
-                data = (byte)(data - (data % 2));
-                if (Mapper4ChrAddressSelect == 0)
-                    m_PPU.SetChrBank2K(1, data);
-                else
-                    m_PPU.SetChrBank2K(3, data);
-            }
-            else if (Mapper4CommandNumber == 2)
-            {
-                data = (byte)(data & (m_NesMain.m_PrgRomBankCount * 8 - 1));
-                if (Mapper4ChrAddressSelect == 0)
-                    m_PPU.SetChrBank1K(4, data);
-                else
-                    m_PPU.SetChrBank1K(0, data);
-            }
-            else if (Mapper4CommandNumber == 3)
-            {
-                if (Mapper4ChrAddressSelect == 0)
-                    m_PPU.SetChrBank1K(5, data);
-                else
-                    m_PPU.SetChrBank1K(1, data);
-            }
-            else if (Mapper4CommandNumber == 4)
-            {
-                if (Mapper4ChrAddressSelect == 0)
-                    m_PPU.SetChrBank1K(6, data);
-                else
-                    m_PPU.SetChrBank1K(2, data);
-            }
-            else if (Mapper4CommandNumber == 5)
-            {
-                if (Mapper4ChrAddressSelect == 0)
-                    m_PPU.SetChrBank1K(7, data);
-                else
-                    m_PPU.SetChrBank1K(3, data);
-            }
-            else if (Mapper4CommandNumber == 6)
-            {
-                if (Mapper4PRGAddressSelect == 0)
-                    m_CPU.SetPrgBank8K(0, data * 2);
-                else
-                    m_CPU.SetPrgBank8K(2, data * 2);
-            }
-            else if (Mapper4CommandNumber == 7)
-                m_CPU.SetPrgBank8K(1, data * 2);
+            case 0x8000:
+                m_BankSelect = data;
+                SetBankCpu();
+                SetBankPpu();
+                break;
 
-            if (Mapper4PRGAddressSelect == 0)
-            {
-                m_CPU.SetPrgBank8K(2,((m_NesMain.m_PrgRomBankCount * 4) - 2));
-            }
-            else
-            {
-                m_CPU.SetPrgBank8K(0,((m_NesMain.m_PrgRomBankCount * 4) - 2));
-            }
-            m_CPU.SetPrgBank8K(3,((m_NesMain.m_PrgRomBankCount * 4) - 1));
-        }
-        else if (address == 0xA000)
-        {
-            if ((data & 0x1) == 0)
-                m_PPU.SetScrMirroringType(2);
-            else
-                m_PPU.SetScrMirroringType(3);
-        }
-        else if (address == 0xA001)
-        {
+            case 0x8001:
+                m_Reg[m_BankSelect & 0x07] = data;
+                SetBankCpu();
+                SetBankPpu();
+                break;
+
+            case 0xA000:
+                // 4画面構成のカートリッジはミラーリングを切り替えない
+                if ((m_NesMain.m_RomImage[6] & 0x08) == 0)
+                    m_PPU.SetScrTypeMMCx(((data & 0x1) == 0) ? 2 : 3);
+                break;
+
+            case 0xA001:
             //if ((data & 0x80) == 0)
             //    _map.IsSRamReadOnly = true;
             //else
             //    _map.IsSRamReadOnly = false;
-        }
-        else if (address == 0xC000)
-        {
-            TimerIrqReload = data;
-        }
-        else if (address == 0xC001)
-        {
-            TimerIrqCount = data;
-        }
-        else if (address == 0xE000)
-        {
-            TimerIrqEnabled = false;
-            TimerIrqReload = TimerIrqCount;
-        }
-        else if (address == 0xE001)
-        {
-            TimerIrqEnabled = true;
+                break;
+
+            case 0xC000:
+                m_IrqLatch = data;
+                break;
+
+            case 0xC001:
+                m_IrqCounter = 0;
+                m_IrqReload = true;
+                break;
+
+            case 0xE000:
+                m_IrqEnable = false;
+                m_CPU.IrqReq = false;
+                break;
+
+            case 0xE001:
+                m_IrqEnable = true;
+                break;
         }
     }
-    public void TickScanlineTimer()
+
+    // 描画中の各ライン(0-239)とプリレンダーライン(261)でカウンタを1つ進める
+    // 実機はPPU A12の立ち上がりで数えるが、通常の使い方では1ライン1回になる
+    public override void HSync(int ScanLine)
     {
-        if (TimerIrqReload == 0)
+        if (ScanLine >= 240 && ScanLine != 261)
+            return;
+
+        byte ctrl2 = m_CPU.Read08(NesCPU.REG_PPUCTRL2);
+        if ((ctrl2 & (NesCPU.REG_PPUCTRL2_BGENABLE | NesCPU.REG_PPUCTRL2_SPRENABLE)) == 0)
+            return;
+
+        if (m_IrqCounter == 0 || m_IrqReload)
         {
-            if (TimerIrqEnabled)
-            {
-                m_CPU.IrqReq = true;
-                TimerIrqEnabled = false;
-            }
-            TimerIrqReload = TimerIrqCount;
+            m_IrqCounter = m_IrqLatch;
+            m_IrqReload = false;
         }
-        TimerIrqReload -= 1;
+        else
+        {
+            m_IrqCounter--;
+        }
+
+        if (m_IrqCounter == 0 && m_IrqEnable)
+            m_CPU.IrqReq = true;
+    }
+
+    private void SetBankCpu()
+    {
+        int prg8k = m_PrgRomBankCount * 2;
+        int r6 = m_Reg[6] % prg8k;
+        int r7 = m_Reg[7] % prg8k;
+
+        if ((m_BankSelect & 0x40) == 0)
+            m_CPU.SetPrgBank(r6, r7, prg8k - 2, prg8k - 1);
+        else
+            m_CPU.SetPrgBank(prg8k - 2, r7, r6, prg8k - 1);
+    }
+
+    private void SetBankPpu()
+    {
+        // CHR-RAM(バンク数0)の場合は8KB分だけ
+        int chr1k = (m_ChrRomBankCount == 0) ? 8 : m_ChrRomBankCount * 8;
+        int r0 = (m_Reg[0] & 0xFE) % chr1k;
+        int r1 = (m_Reg[1] & 0xFE) % chr1k;
+        int r2 = m_Reg[2] % chr1k;
+        int r3 = m_Reg[3] % chr1k;
+        int r4 = m_Reg[4] % chr1k;
+        int r5 = m_Reg[5] % chr1k;
+
+        if ((m_BankSelect & 0x80) == 0)
+            m_PPU.SetChrBank(r0, r0 + 1, r1, r1 + 1, r2, r3, r4, r5);
+        else
+            m_PPU.SetChrBank(r2, r3, r4, r5, r0, r0 + 1, r1, r1 + 1);
     }
 }

@@ -1,6 +1,6 @@
-//==========================================================================
+﻿//==========================================================================
 // Sunsoft 74161/32 
-// �t�@���^�W�[�]�[�� 
+// ファンタジーゾーン 
 //==========================================================================
 using System;
 
@@ -19,8 +19,10 @@ public class Mapper93 : NesMapper
 
 	public override void BankChange( ushort Addr , byte Value )
 	{
-		if( Addr == 0x6000 )
-			m_CPU.SetPrgBank( 0 , 1 , Value * 2 + 0 , Value * 2 + 1 );
+		// $8000-$FFFF への書き込みで bit4-6 が $8000-$BFFF の16KBバンク。$C000-$FFFF は最終バンク固定
+		int prg = m_PrgRomBankCount * 2;
+		int bank = ( ( Value >> 4 ) & 0x07 ) % m_PrgRomBankCount;
+		m_CPU.SetPrgBank( bank * 2 + 0 , bank * 2 + 1 , prg - 2 , prg - 1 );
 	}
 
 }

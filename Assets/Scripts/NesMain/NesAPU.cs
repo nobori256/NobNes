@@ -186,7 +186,59 @@ public class NesAPU
     public NesCPU m_CPU = null;											// サイクル同期やIRQ処理のためのCPUクラスへの参照
 
 	// 生成された波形サンプルを一時保管するスレッドセーフなキュー
-	public	ConcurrentQueue<float>	m_AudioOutBuffer = new ConcurrentQueue<float>();
+	public	AudioRingBuffer			m_AudioOutBuffer = new AudioRingBuffer( 8192 );
+
+	private	float					m_PulseSkipRate = SAMPLING_RATE;	// PulseSkip を計算した時のサンプリングレート
+	private	double					m_RateAdjust = 1.0;					// バッファ残量に応じたサンプル生成量の補正率
+
+	//==========================================================================
+	//	@brief	メインスレッド(生成)→オーディオスレッド(消費) の1対1専用リングバッファ
+	//	@note	ConcurrentQueue は Mono では内部ブロックの確保が頻繁に起き、
+	//			低速端末で GC の原因になるため、固定長の配列で置き換えている。
+	//			満杯の時は新しいサンプルを捨てる（遅延が際限なく伸びるのを防ぐ）。
+	//==========================================================================
+	public class AudioRingBuffer
+	{
+		private	float[]			m_Buffer;
+		private	int				m_Mask;
+		private	volatile int	m_Head = 0;		// 次に読む位置（オーディオスレッドのみ更新）
+		private	volatile int	m_Tail = 0;		// 次に書く位置（メインスレッドのみ更新）
+
+		public AudioRingBuffer( int size )
+		{
+			// size は2のべき乗であること
+			m_Buffer = new float[ size ];
+			m_Mask = size - 1;
+		}
+
+		public int Count
+		{
+			get { return ( m_Tail - m_Head ) & m_Mask; }
+		}
+
+		public void Enqueue( float value )
+		{
+			int tail = m_Tail;
+			int next = ( tail + 1 ) & m_Mask;
+			if( next == m_Head )
+				return;
+			m_Buffer[ tail ] = value;
+			m_Tail = next;
+		}
+
+		public bool TryDequeue( out float value )
+		{
+			int head = m_Head;
+			if( head == m_Tail )
+			{
+				value = 0;
+				return false;
+			}
+			value = m_Buffer[ head ];
+			m_Head = ( head + 1 ) & m_Mask;
+			return true;
+		}
+	}
 
 	private double					m_AccumulatedCycles = 0;			// 前回のサンプル生成から蓄積された未処理のCPUサイクル数
     public long						m_LastSyncCycle = 0;				// 前回のSyncAudio呼び出し時のCPU総サイクル数
@@ -286,10 +338,10 @@ public class NesAPU
 	//==========================================================================
 	private static ushort[] T_KEYOFF_COUNTER =
 	{
-		0x05,0x7f,0x0a,0x01,0x14,0x02,0x28,0x03,
-		0x50,0x04,0x1e,0x05,0x07,0x06,0x0d,0x07,
-		0x06,0x08,0x0c,0x09,0x18,0x0a,0x30,0x0b,
-		0x60,0x0c,0x24,0x0d,0x08,0x0e,0x10,0x0f,
+		10,254, 20,  2, 40,  4, 80,  6,
+		160,  8, 60, 10, 14, 12, 26, 14,
+		12, 16, 24, 18, 48, 20, 96, 22,
+		192, 24, 72, 26, 16, 28, 32, 30,
 	};
 
 
@@ -300,10 +352,10 @@ public class NesAPU
 	//==========================================================================
 	private static int[] T_NOISE_FREQ =
 	{
-		0x0002 , 0x0004 , 0x0008 , 0x0010 ,
-		0x0020 , 0x0030 , 0x0040 , 0x0050 ,
-		0x0065 , 0x007F , 0x00BE , 0x00FE ,
-		0x017D , 0x01FC , 0x03F9 , 0x07F2 ,
+		0x0004 , 0x0008 , 0x0010 , 0x0020 ,
+		0x0040 , 0x0060 , 0x0080 , 0x00A0 ,
+		0x00CA , 0x00FE , 0x017C , 0x01FC ,
+		0x02FA , 0x03F8 , 0x07F2 , 0x0FE4 ,
 	};
 
 
@@ -314,7 +366,7 @@ public class NesAPU
 	//==========================================================================
 	private static int[] T_DPCM_FREQ =
 	{
-		428,380,340,320,286,254,226,214,190,160,142,128,106,85,72,54
+		428,380,340,320,286,254,226,214,190,160,142,128,106,84,72,54
 	};
 
 
@@ -481,6 +533,46 @@ public class NesAPU
 			// QUEを通さず即座にレジスタを更新
 			m_RegData.Write( Reg , value );
 		}
+
+		// $4017 書き込みでフレームシーケンサのタイマーもリセットされる
+		if( ( Reg & 0xFF ) == 0x17 )
+			m_FrameSeqAccumulator = 0;
+	}
+
+	//==========================================================================
+	//	@brief	出力サンプリングレートの設定
+	//	@note	0 以下（取得失敗）は無視する。0 で割ると位相増分が無限大になり、
+	//			ノイズ/DPCMの while ループが終わらなくなるため。
+	//==========================================================================
+	static public void SetSamplingRate( int rate )
+	{
+		if( rate > 0 )
+			SAMPLING_RATE = rate;
+	}
+
+	//==========================================================================
+	//	@brief	フレーム開始時の同期
+	//	@note	CPU側はフレーム毎にサイクルを0に戻すので、こちらも基準を0に戻す。
+	//			サンプル生成とフレームシーケンサの端数はフレームを跨いで持ち越す。
+	//			（端数を捨てると1秒あたり100サンプル以上不足し、音が途切れる）
+	//==========================================================================
+	public void StartFrame()
+	{
+		m_LastSyncCycle = 0;
+		m_nLastUpdateCycle = 0;
+
+		// 前フレームの終端までに書かれた拡張音源のイベントは全て反映しておく
+		if( m_NES.m_Mapper != null )
+			m_NES.m_Mapper.VSyncEnd( float.MaxValue );
+
+		// Unityの更新レート(60fps)と実機(約60.1fps)の差やフレーム落ちで、
+		// バッファが痩せたり太ったりするので、生成量を ±0.5% の範囲で微調整する
+		int target = (int)( SAMPLING_RATE / 60.0f ) * 3;
+		int queued = m_AudioOutBuffer.Count;
+		double ratio = 1.0 + ( (double)( queued - target ) / target ) * 0.005;
+		if( ratio < 0.995 ) ratio = 0.995;
+		if( ratio > 1.005 ) ratio = 1.005;
+		m_RateAdjust = ratio;
 	}
 
 	//==========================================================================
@@ -495,10 +587,10 @@ public class NesAPU
 		public 	List<EventQue>			m_EventQue = new List<EventQue>();			// 将来のサイクルで実行される予定のレジスタ書き込み予約キュー
 
 		// 各レジスタ値 
-		public 	byte[]					m_Reg40XX = new byte[ 0x1F ];				// $4000-$401F までのレジスタ書き込み値を保持するミラーバッファ
+		public 	byte[]					m_Reg40XX = new byte[ 0x20 ];				// $4000-$401F までのレジスタ書き込み値を保持するミラーバッファ
 
 		// フレームレート 
-		public	int						m_CntRate = 5;								// フレームシーケンサのステップ数（4: 240Hz, 5: 192Hz）
+		public	int						m_CntRate = 4;								// フレームシーケンサのステップ数（4: 240Hz, 5: 192Hz）
 
 		// フレームカウンタ 
 		public	int						m_FrameCounter = 0;							// フレームシーケンサの現在のステップ数（0～4）
@@ -522,6 +614,15 @@ public class NesAPU
 			m_EventQue.Clear();
 		}
 
+
+		//================================================
+		//	@brief	サンプリングレート変更時に各チャンネルの位相増分を補正する
+		//================================================
+		public void ScalePulseSkip( float scale )
+		{
+			foreach( ChannelData channelData in m_ChannelData )
+				channelData.PulseSkip *= scale;
+		}
 
 		//================================================
 		//	@brief	APUステータスレジスタの読み込み ($4015)
@@ -612,6 +713,7 @@ public class NesAPU
 					// bit7は「コントロールフラグ」兼「カウンター停止フラグ」
 					m_ChannelData[ channelNum ].LinearCounterReload = ( ( value & 0x80 ) != 0 );
 					m_ChannelData[ channelNum ].LinearCounterInit = (byte)( value & 0x7F );
+					m_ChannelData[ channelNum ].KeyOffEnable = ( ( value & 0x80 ) == 0 );
 				break;
 
 				// 未使用 
@@ -728,9 +830,6 @@ public class NesAPU
 					// ノイズのクロックソースは CPU_CLOCK 直結
 					float freqHz = NesCPU.CPU_CLOCK / m_ChannelData[ channelNum ].Freq;
 					m_ChannelData[ channelNum ].PulseSkip = freqHz / NesAPU.SAMPLING_RATE;
-
-					// エンベロープ用初期ボリュームの設定
-					m_ChannelData[ channelNum ].EnvelopeVolume = 0x0F;
 				}
 				break;
 
@@ -744,6 +843,8 @@ public class NesAPU
 				//==========================================================================
 				case 0x000F:			// $400F ノイズ 制御レジスタ（キーオン/オフ）  
 					m_ChannelData[ channelNum ].KeyOffCounter = T_KEYOFF_COUNTER[ m_Reg40XX[ channelNum * 4 + 3 ] >> 3 ];
+					// エンベロープ用初期ボリュームの設定
+					m_ChannelData[ channelNum ].EnvelopeVolume = 0x0F;
 					m_ChannelData[ channelNum ].KeyOn = true;
 				break;
 
@@ -771,7 +872,10 @@ public class NesAPU
 					m_ChannelData[ channelNum ].PulseSkip = freqHz / NesAPU.SAMPLING_RATE;
 
 					m_ChannelData[ channelNum ].DPCMLoopEnable = ( ( value & 0x40 ) != 0 );
-					m_ChannelData[ channelNum ].DPCMIrqEnable = ( ( value & 0x80 ) != 0 );				}
+					m_ChannelData[ channelNum ].DPCMIrqEnable = ( ( value & 0x80 ) != 0 );
+					if( !m_ChannelData[ channelNum ].DPCMIrqEnable )
+						m_NES.m_CPU.m_DpcmIrqReq = false;
+				}
 				break;
 
 				//==========================================================================
@@ -833,6 +937,9 @@ public class NesAPU
 				//==========================================================================
 				case 0x0015:			// $4015 音声チャンネル制御レジスタ 
 				{
+					// 書き込みでDPCMのIRQフラグは下りる
+					m_NES.m_CPU.m_DpcmIrqReq = false;
+
 					// 矩形波1
 					if( ( value & 0x01 ) == 0 )
 					{
@@ -895,6 +1002,10 @@ public class NesAPU
 
 					// 内部ステップを 0 にリセット
 					m_FrameCounter = 0;
+
+					// bit6: フレームIRQ禁止。立てるとIRQフラグも下りる
+					if( ( value & 0x40 ) != 0 )
+						m_NES.m_CPU.m_ApuIrqReq = false;
 
 					// 実機仕様：$4017への書き込み直後、即座に全カウンタを1回更新する
 					// これにより、VBlankとの同期や効果音の立ち上がりが正確になる
@@ -1049,7 +1160,7 @@ public class NesAPU
 			// ここで正確に計算し直さないと、音程が変わった瞬間に古い周波数の「断片」が混ざる
 			if( m_ChannelData[ channelNum ].Freq >= 8 )
 			{
-				float freqHz = 1789772.5f / ( 16.0f * ( m_ChannelData[ channelNum ].Freq + 1 ) );
+				float freqHz = NesCPU.CPU_CLOCK / ( 16.0f * ( m_ChannelData[ channelNum ].Freq + 1 ) );
 				m_ChannelData[ channelNum ].PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
 			}
 			else
@@ -1127,6 +1238,14 @@ public class NesAPU
 			{
 				m_FrameCounter = 0;
 			}
+
+			// 5ステップモードの4ステップ目は何も更新しない
+			if( m_CntRate == 5 && m_FrameCounter == 4 )
+				return;
+
+			// 4ステップモードの最終ステップで、禁止されていなければフレームIRQ
+			if( m_CntRate == 4 && m_FrameCounter == 0 && ( m_Reg40XX[ 0x17 ] & 0x40 ) == 0 )
+				m_NES.m_CPU.m_ApuIrqReq = true;
 
 			// エンベロープ（音量減衰）の更新サイクル
 			// 矩形波とノイズの音量を 1 段階下げる処理
@@ -1214,10 +1333,12 @@ public class NesAPU
 		//		本メソッド内では音量のリセット（15への復帰）は行わない。
 		//		リセットは $4003 / $4007 / $400F への書き込み（キーオン）が発生した瞬間にのみ実行される。
 		//==========================================================================
+		private static readonly int[] T_ENVELOPE_TARGETS = { 0, 1, 3 };
+
 		private void EnvelopeCounterFunc()
 		{
 			// 矩形波1, 2, およびノイズが対象
-			int[] targets = { 0, 1, 3 };
+			int[] targets = T_ENVELOPE_TARGETS;
 
 			foreach( int channelNum in targets )
 			{
@@ -1371,7 +1492,7 @@ public class NesAPU
 						// 上限チェック ($7FF = 2047) もここで行う
 						if( channelData.Freq >= 8 && channelData.Freq <= 0x7FF )
 						{
-							float freqHz = 1789772.5f / ( 16.0f * ( channelData.Freq + 1 ) );
+							float freqHz = NesCPU.CPU_CLOCK / ( 16.0f * ( channelData.Freq + 1 ) );
 							channelData.PulseSkip = ( 32.0f * freqHz ) / NesAPU.SAMPLING_RATE;
 						}
 						else
@@ -1589,6 +1710,8 @@ public class NesAPU
 						else
 						{
 							channelData.KeyOn = false;
+							if( channelData.DPCMIrqEnable )
+								m_NES.m_CPU.m_DpcmIrqReq = true;
 							break;
 						}
 					}
@@ -1728,9 +1851,20 @@ public class NesAPU
 		if( delta <= 0 )
 			return;
 
+		// サンプリングレートが変わっていたら、各チャンネルの位相増分を新しいレートに合わせる
+		if( m_PulseSkipRate != SAMPLING_RATE )
+		{
+			float scale = m_PulseSkipRate / SAMPLING_RATE;
+			m_RegData.ScalePulseSkip( scale );
+			if( m_NES.m_Mapper != null )
+				m_NES.m_Mapper.ScalePulseSkip( scale );
+			m_PulseSkipRate = SAMPLING_RATE;
+		}
+
 		// 1. フレームシーケンサ（240Hz/192Hz）の同期
 		m_FrameSeqAccumulator += ( double )delta;
-		double cyclesPer240Hz = 1789772.5 / ( m_RegData.m_CntRate == 5 ? 192.0 : 240.0 );
+		// 1ステップの間隔は 4/5ステップモードとも同じ（約7457サイクル）
+		double cyclesPer240Hz = NesCPU.CPU_CLOCK / 240.0;
 
 		while( m_FrameSeqAccumulator >= cyclesPer240Hz )
 		{
@@ -1740,10 +1874,10 @@ public class NesAPU
 
 		// 2. サンプル生成（48kHz）の同期
 		m_AccumulatedCycles += ( double )delta;
-		double cyclesPerSample = 1789772.5 / ( double )SAMPLING_RATE;
+		double cyclesPerSample = NesCPU.CPU_CLOCK / ( double )SAMPLING_RATE * m_RateAdjust;
 
 		// ★追加：このSyncAudio開始時点のサイクルを保持
-		double currentLogicalCycle = (double)m_LastSyncCycle;
+		double currentLogicalCycle = (double)m_LastSyncCycle + ( cyclesPerSample - ( m_AccumulatedCycles - ( double )delta ) );
 
 		while( m_AccumulatedCycles >= cyclesPerSample )
 		{
@@ -1759,11 +1893,11 @@ public class NesAPU
 
 			if( m_NES.m_Mapper != null )
 			{
-				s_ext = m_NES.m_Mapper.SoundFunc((float)cpuCycle);
+				s_ext = m_NES.m_Mapper.SoundFunc((float)currentLogicalCycle);
 			}
 
 			// 合成してバッファへ（音量 0.15f で調整）
-			float mixed = ( ( s0 * 1.5f ) + ( s1 + 1.5f ) + ( s2 * 1.25f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
+			float mixed = ( ( s0 * 1.5f ) + ( s1 * 1.5f ) + ( s2 * 1.25f ) + ( s3 * 0.15f) + ( s4 * 2.0f ) + s_ext ) * 0.15f;
 
 			m_AudioOutBuffer.Enqueue( mixed );
 			m_AccumulatedCycles -= cyclesPerSample;
