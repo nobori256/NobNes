@@ -1,6 +1,6 @@
-//==========================================================================
+﻿//==========================================================================
 // 2020/05/07 
-//  �A���}�W��
+//  アルマジロ
 //==========================================================================
 using System;
 
@@ -22,17 +22,18 @@ public class Mapper118 : NesMapper
     private byte chr6 = 0;
     private byte chr7 = 0;
     private ushort IRQ_Latch = 0;
+    private bool IRQ_Reload = false;
 
     private int prg8kSize = 0;
     private int vrm8kSize = 0;
 
     //================================================
-    //	@brief	�o���N������ 
+    //	@brief	バンク初期化 
     //================================================
     public override void BankInit()
 	{
-        int prg8kSize = m_PrgRomBankCount * 2;
-        int vrm8kSize = m_ChrRomBankCount * 8;
+        prg8kSize = m_PrgRomBankCount * 2;
+        vrm8kSize = m_ChrRomBankCount * 8;
 
 
         for (int i = 0; i < 8; i++ )
@@ -66,14 +67,16 @@ public class Mapper118 : NesMapper
 		IRQ_Enable = false;	// Disable
 		IRQ_Counter = 0;
         IRQ_Latch = 0;
+        IRQ_Reload = false;
+        SetBank_Mirror();
 	}
 
 
 
 	//================================================
-	//	@brief	ROM�̈�A�N�Z�X 
-	//	@param	�A�h���X 
-	//	@param	�l 
+	//	@brief	ROM領域アクセス 
+	//	@param	アドレス 
+	//	@param	値 
 	//================================================
 	public override void BankChange( ushort Addr , byte Value )
 	{
@@ -84,17 +87,10 @@ public class Mapper118 : NesMapper
 				reg[0] = Value;
 				SetBank_CPU();
 				SetBank_PPU();
+				SetBank_Mirror();
 			break;
 			case	0x8001:
                 reg[1] = Value;
-
-                if ((reg[0] & 0x07) < 6)
-                {
-                    if ((Value & 0x80) != 0)
-                        m_PPU.SetScrType(2);
-                }
-                else
-                    m_PPU.SetScrType(3);
 
                 switch (reg[0] & 0x07)
                 {
@@ -149,15 +145,17 @@ public class Mapper118 : NesMapper
                         SetBank_CPU();
                         break;
                 }
+                SetBank_Mirror();
                 break;
 
             case 0xC000:
                 reg[4] = Value;
-                IRQ_Counter = Value;
+                IRQ_Latch = Value;
                 break;
             case 0xC001:
                 reg[5] = Value;
-                IRQ_Latch = Value;
+                IRQ_Counter = 0;
+                IRQ_Reload = true;
                 break;
             case 0xE000:
                 reg[6] = Value;
@@ -171,29 +169,62 @@ public class Mapper118 : NesMapper
         }
     }
 
-    private void HSync(int ScanLine)
+    public override void HSync(int ScanLine)
     {
-        if ((ScanLine >= 0 && ScanLine <= 239))
+        if ((ScanLine >= 0 && ScanLine <= 239) || ScanLine == 261)
         {
             //if (nes->ppu->IsDispON())
+            byte ctrl2 = m_CPU.Read08(NesCPU.REG_PPUCTRL2);
+            if ((ctrl2 & (NesCPU.REG_PPUCTRL2_BGENABLE | NesCPU.REG_PPUCTRL2_SPRENABLE)) != 0)
             {
-                if (IRQ_Enable)
+                if (IRQ_Counter == 0 || IRQ_Reload)
                 {
-                    if ((IRQ_Counter--) == 0)
-                    {
-                        IRQ_Counter = IRQ_Latch;
-                        m_CPU.IrqReq = true;
-                    }
+                    IRQ_Counter = IRQ_Latch;
+                    IRQ_Reload = false;
                 }
+                else
+                {
+                    IRQ_Counter--;
+                }
+
+                if (IRQ_Counter == 0 && IRQ_Enable)
+                    m_CPU.IrqReq = true;
             }
         }
     }
     private void SetBank_CPU()
     {
+        int p0 = prg0 % prg8kSize;
+        int p1 = prg1 % prg8kSize;
         if ((reg[0] & 0x40)!=0)
-            m_CPU.SetPrgBank(prg8kSize - 2, prg1, prg0, prg8kSize - 1);
+            m_CPU.SetPrgBank(prg8kSize - 2, p1, p0, prg8kSize - 1);
         else
-            m_CPU.SetPrgBank(prg0, prg1, prg8kSize - 2, prg8kSize - 1);
+            m_CPU.SetPrgBank(p0, p1, prg8kSize - 2, prg8kSize - 1);
+    }
+
+    // TxSROM はCHRバンク値のbit7でネームテーブル(CIRAM A10)を選ぶ
+    // 2KBバンク側($0000-$0FFF)ならR0/R1、反転時は1KBバンクR2-R5が対応する
+    private void SetBank_Mirror()
+    {
+        if ((reg[0] & 0x80) == 0)
+        {
+            m_PPU.SetScrMirroringBase(0, chr01 >> 7);
+            m_PPU.SetScrMirroringBase(1, chr01 >> 7);
+            m_PPU.SetScrMirroringBase(2, chr23 >> 7);
+            m_PPU.SetScrMirroringBase(3, chr23 >> 7);
+        }
+        else
+        {
+            m_PPU.SetScrMirroringBase(0, chr4 >> 7);
+            m_PPU.SetScrMirroringBase(1, chr5 >> 7);
+            m_PPU.SetScrMirroringBase(2, chr6 >> 7);
+            m_PPU.SetScrMirroringBase(3, chr7 >> 7);
+        }
+    }
+
+    private int ChrBank(int bank)
+    {
+        return (bank & 0x7F) % vrm8kSize;
     }
 
     private void SetBank_PPU()
@@ -202,11 +233,11 @@ public class Mapper118 : NesMapper
         {
             if ((reg[0] & 0x80)!=0)
             {
-                m_PPU.SetChrBank(chr4, chr5, chr6, chr7, chr01, chr01 + 1, chr23, chr23 + 1);
+                m_PPU.SetChrBank(ChrBank(chr4), ChrBank(chr5), ChrBank(chr6), ChrBank(chr7), ChrBank(chr01), ChrBank(chr01 + 1), ChrBank(chr23), ChrBank(chr23 + 1));
             }
             else
             {
-                m_PPU.SetChrBank(chr01, chr01 + 1, chr23, chr23 + 1, chr4, chr5, chr6, chr7);
+                m_PPU.SetChrBank(ChrBank(chr01), ChrBank(chr01 + 1), ChrBank(chr23), ChrBank(chr23 + 1), ChrBank(chr4), ChrBank(chr5), ChrBank(chr6), ChrBank(chr7));
             }
         }
     }

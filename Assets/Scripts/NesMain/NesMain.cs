@@ -112,7 +112,7 @@ public class NesMain
 	public bool Update()
 	{
 		// サンプリングレートを現在のUnity設定に合わせる
-		NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
+		NesAPU.SetSamplingRate( AudioSettings.outputSampleRate );
 
 		// Run() を1回呼ぶ = 1フレーム(60fps)の実行
 		// Run() 内で 262ラインの計算と PPU/APU の同期がすべて完結する

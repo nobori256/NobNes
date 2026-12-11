@@ -463,8 +463,8 @@ public class NesPPU
     {
         m_Bank[BankNo + 0 ] = AddrNo + 0;
         m_BankOffset[BankNo] = (AddrNo + 0 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
-        m_Bank[BankNo + 0 ] = AddrNo + 1;
-        m_BankOffset[BankNo] = (AddrNo + 1 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
+        m_Bank[BankNo + 1 ] = AddrNo + 1;
+        m_BankOffset[BankNo + 1] = (AddrNo + 1 )* 0x0400 + m_NES.m_PrgRomBankCount * 16384 + 16;
 
         // バンクを変更した場合キャッシュを無効にしておきます。 
         ClearCellCashFlag();
@@ -563,6 +563,13 @@ public class NesPPU
 			// $3F10, $3F14, $3F18, $3F1C は $3F00, $3F04, $3F08, $3F0C のミラー
 			ushort pAddr = (ushort)(addr & 0x001F);
 			if ((pAddr & 0x0013) == 0x0010) pAddr &= 0xFFEF;
+
+			// パレットRAMは6bit幅（0x40以上の色番号は存在しない）
+			value &= 0x3F;
+
+			// $3F00 は全パレット共通の背景色。透明ドット(=0)はこの色で描画される
+			if( pAddr == 0 )
+				m_PaletTbl[ 0 ] = value;
 
 			// メモリに書き込む 
 			m_Mem[ 0x3F00 + pAddr ] = value;

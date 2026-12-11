@@ -228,7 +228,7 @@ public class Mapper23 : NesMapper
 
 			case 0xF008:
 				IRQ_Enable = (byte)( Value & 0x03 );
-                if((IRQ_Enable & 0x02 )== 1)
+                if((IRQ_Enable & 0x02 ) != 0)
                     IRQ_Cnt = IRQ_Latch;
 			break;
 

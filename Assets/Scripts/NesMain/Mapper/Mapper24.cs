@@ -519,6 +519,12 @@ public class Mapper24 : NesMapper
 		GetEventQue( Cycle );
 	}
 
+	public override void ScalePulseSkip( float scale )
+	{
+		foreach( NesAPU.ChannelData cd in m_ChannelData )
+			cd.PulseSkip *= scale;
+	}
+
 
 	//================================================
 	//	@brief	IRQカウンタ 

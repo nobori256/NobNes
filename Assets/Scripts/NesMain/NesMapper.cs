@@ -207,6 +207,11 @@ public class NesMapper
 		return 0;
 	}
 
+	// サンプリングレート変更時に拡張音源の位相増分を補正する
+	public virtual void ScalePulseSkip( float scale )
+	{
+	}
+
     public virtual void Cycle(int Cycle)
     {
     }

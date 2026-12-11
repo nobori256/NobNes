@@ -1,0 +1,5 @@
+<linker>
+	<!-- TextLoader がリフレクションでプロパティに値を設定するため、コードストリッピングで消されないように保持する -->
+	<assembly fullname="Assembly-CSharp" preserve="all"/>
+	<assembly fullname="ICSharpCode.SharpZipLib" preserve="all"/>
+</linker>
