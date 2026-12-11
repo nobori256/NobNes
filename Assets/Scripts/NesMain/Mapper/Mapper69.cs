@@ -10,6 +10,7 @@ using System;
 public class Mapper69 : NesMapper
 {
 	private	bool		IRQ_Enable = false;
+	private	bool		IRQ_CounterEnable = false;
 	private int			IRQ_Counter = 0;
 	private ushort		prg = 0;
 
@@ -55,8 +56,17 @@ public class Mapper69 : NesMapper
 						m_PPU.SetChrBank1K(prg&0x07,Value);
 						break;
 					case 0x08:
+						// bit6=0 で $6000-$7FFF にROM、1 でRAM
 						if((Value&0x40)==0)
-							m_CPU.SetPrg8KBank(3, Value);
+						{
+							m_CPU.SetPrg8KBank(3, Value & 0x3F);
+							m_CPU.m_SramWritable = false;
+						}
+						else
+						{
+							m_CPU.SetSramBank();
+							m_CPU.m_SramWritable = true;
+						}
 						break;
 					case 0x09:
 						m_CPU.SetPrg8KBank(4,Value);
@@ -79,17 +89,17 @@ public class Mapper69 : NesMapper
 							m_PPU.SetScrType(2);
 						break;
 					case 0x0D:
-						if (Value == 0)
-							IRQ_Enable = false;
-						else if (Value == 0x81)
-							IRQ_Enable = true;
+						// bit0:IRQ発生許可 bit7:カウンタ動作 書き込みでIRQは取り下げられる
+						IRQ_Enable = ( Value & 0x01 ) != 0;
+						IRQ_CounterEnable = ( Value & 0x80 ) != 0;
+						m_CPU.IrqReq = false;
 						break;
 
 					case 0x0E:
-						IRQ_Counter = (short)((IRQ_Counter & 0xFF00) | Value);
+						IRQ_Counter = (IRQ_Counter & 0xFF00) | Value;
 						break;
 					case 0x0F:
-						IRQ_Counter = (short)((IRQ_Counter & 0x00FF) | Value << 8);
+						IRQ_Counter = (IRQ_Counter & 0x00FF) | ( Value << 8 );
 						break;
 				}
 			break;
@@ -122,14 +132,15 @@ public class Mapper69 : NesMapper
 	//================================================
 	public override void Cycle( int Cycle )
 	{
-		if(IRQ_Enable)
+		if(IRQ_CounterEnable)
 		{
+			// 16bitカウンタが $0000 → $FFFF に回り込んだ時にIRQ
 			IRQ_Counter -= Cycle;
-			if (IRQ_Counter <= 0)
+			if (IRQ_Counter < 0)
 			{
-				IRQ_Counter = 0xFFFF;
-				IRQ_Enable = false;
-				m_CPU.IrqReq = true;
+				IRQ_Counter += 0x10000;
+				if (IRQ_Enable)
+					m_CPU.IrqReq = true;
 			}
 		}
 	}

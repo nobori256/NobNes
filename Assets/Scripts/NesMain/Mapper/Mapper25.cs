@@ -109,10 +109,10 @@ public class Mapper25 : NesMapper
 						m_PPU.SetMirroring( 0 );	 /* Horizontal */
 					break;
 					case 2:
-						m_PPU.SetMirroring( 2 );	 /* One Screen 0x2000 */
+						m_PPU.SetMirroring( 3 );	 /* One Screen 0x2000 */
 					break;
 					case 3:
-						m_PPU.SetMirroring( 3 );	 /* One Screen 0x2400 */
+						m_PPU.SetMirroring( 2 );	 /* One Screen 0x2400 */
 					break;
 				}
 			break;

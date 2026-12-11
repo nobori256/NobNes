@@ -38,6 +38,7 @@ public class NesEmu : MonoBehaviour
 	// MAP-VRAM用テクスチャ (512x480)
 	public	Texture2D				m_MapTex;
 	private	Color32[]				m_MapPix;
+	private	Color32[]				m_MapTilePal = new Color32[4];
 
 	// パレット用テクスチャ (16x1) 
     public	Texture2D				m_BgPalTex;
@@ -143,7 +144,7 @@ public class NesEmu : MonoBehaviour
 			return; 
 		}
 		// ヘッドフォン付けたら変わることあるんだよね…
-		NesAPU.SAMPLING_RATE = AudioSettings.outputSampleRate;
+		NesAPU.SetSamplingRate( AudioSettings.outputSampleRate );
 
 		// パッド情報を読み込み、CPUに設定する 
 		PadRead();
@@ -318,7 +319,12 @@ public class NesEmu : MonoBehaviour
 	private float m_LastSample = 0; // クラスのメンバ変数として保持
 	void OnAudioFilterRead( float[] data , int channels )
 	{
-		var apu = m_NesMain.m_APU;
+		// PlayOnAwakeのため、Setup()前からオーディオスレッドで呼ばれることがある
+		var nesMain = m_NesMain;
+		if( nesMain == null )
+			return;
+
+		var apu = nesMain.m_APU;
 		if( apu == null || apu.m_RegData == null )
 			return;
 
@@ -484,7 +490,7 @@ public class NesEmu : MonoBehaviour
 						int palIdx = (attrByte >> shift) & 0x03;
 
 						// 3. このタイルで使用するパレット4色を確定
-						Color32[] tilePal = new Color32[4];
+						Color32[] tilePal = m_MapTilePal;
 						for (int i = 0; i < 4; i++)
 						{
 							byte colorCode = ppu.ReadEx((ushort)(0x3F00 + (palIdx * 4) + i));
